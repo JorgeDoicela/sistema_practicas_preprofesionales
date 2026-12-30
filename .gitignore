@@ -37,8 +37,14 @@ service-account*.json
 # ==========================================
 # 4. Archivos Cargados por Usuarios (Uploads) y Datos de Runtime
 # ==========================================
-uploads/
-api-emitesis/uploads/
+uploads/**
+!uploads/
+!uploads/**/
+!uploads/**/.gitkeep
+api-emitesis/uploads/**
+!api-emitesis/uploads/
+!api-emitesis/uploads/**/
+!api-emitesis/uploads/**/.gitkeep
 *.sqlite
 *.db
 *.dump

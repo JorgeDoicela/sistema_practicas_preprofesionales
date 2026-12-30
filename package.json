@@ -9,6 +9,11 @@
     "scripts": {
         "dev:back": "npm run start:dev -w api-emitesis",
         "dev:front": "npm run dev -w web-emitesis",
+        "db:generate": "node scripts/with-root-env.js api-emitesis npx prisma generate",
+        "db:migrate": "node scripts/with-root-env.js api-emitesis npx prisma migrate deploy",
+        "db:migrate:dev": "node scripts/with-root-env.js api-emitesis npx prisma migrate dev",
+        "db:seed": "node scripts/with-root-env.js api-emitesis npx prisma db seed",
+        "db:studio": "node scripts/with-root-env.js api-emitesis npx prisma studio",
         "info": "powershell -Command \"Start-Sleep -s 8; Write-Host '' ; Write-Host '===================================================' -ForegroundColor Gray; Write-Host '   SISTEMA PRAXIS HUB - ACCESOS DIRECTOS (LOCAL)   ' -ForegroundColor Yellow; Write-Host '===================================================' -ForegroundColor Gray; Write-Host ' FRONTEND: http://localhost:3005' -ForegroundColor Cyan; Write-Host ' BACKEND:  http://localhost:5000' -ForegroundColor Cyan; Write-Host '===================================================' -ForegroundColor Gray; Write-Host ''\"",
         "dev": "concurrently \"npm run dev:back\" \"npm run dev:front\" \"npm run info\""
     },

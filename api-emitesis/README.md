@@ -14,25 +14,12 @@ API REST y WebSocket construida con **NestJS 11**, **TypeScript**, **Prisma ORM 
 
 Requisitos: Node.js 22+ y servicio PostgreSQL local activo.
 
-1. Crear `api-emitesis/.env`:
-   ```env
-   PORT=5000
-   DATABASE_URL="postgresql://postgres:TU_PASSWORD@localhost:5432/emitesis_db?schema=public"
-   DIRECT_URL="postgresql://postgres:TU_PASSWORD@localhost:5432/emitesis_db?schema=public"
-   JWT_SECRET="tu_jwt_secret_largo_aleatorio"
-   JWT_REFRESH_SECRET="tu_jwt_refresh_secret_largo_aleatorio"
-   PUBLIC_APP_URL="http://localhost:3005"
-   WEBAUTHN_RP_ID="localhost"
-   WEBAUTHN_ORIGIN="http://localhost:3005"
-   SKIP_RECAPTCHA="true"
-   OPENAI_API_KEY=""
-   MAIL_USER=""
-   MAIL_PASS=""
-   ```
-2. Aplicar migraciones y semilla desde `api-emitesis/`:
+1. Configurar el archivo único `.env` en la **raíz del repositorio** (tomando como plantilla `../.env.example`), definiendo `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `API_PORT`, `PUBLIC_APP_URL`, `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN` y `SKIP_RECAPTCHA=true`.
+2. Aplicar migraciones y semilla desde la raíz del monorepo:
    ```bash
-   npx prisma migrate deploy
-   npx prisma db seed
+   npm run db:generate
+   npm run db:migrate
+   npm run db:seed
    ```
 3. Iniciar en modo desarrollo (`npm run dev` desde la raíz o `npm run start:dev` en `api-emitesis/`):
    - API: `http://localhost:5000/api`

@@ -24,16 +24,17 @@ El repositorio está estructurado como un monorepo npm workspaces compuesto por 
    npm install --legacy-peer-deps
    ```
 
-2. **Configurar variables de entorno:**
-   Cree `api-emitesis/.env` (tomando como referencia [.env.example](.env.example)) apuntando a su instancia local de PostgreSQL y definiendo obligatoriamente `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET` y `JWT_REFRESH_SECRET`. Opcionalmente cree `web-emitesis/.env.local` con `NEXT_PUBLIC_API_URL=http://127.0.0.1:5000/api`.
+2. **Configurar variables de entorno (única fuente de verdad en la raíz):**
+   ```bash
+   cp .env.example .env
+   ```
+   Ajuste en `.env` los valores para desarrollo local: `DATABASE_URL` y `DIRECT_URL` apuntando a `localhost:5432`, `PUBLIC_APP_URL`/`WEBAUTHN_ORIGIN` en `http://localhost:3005`, `WEBAUTHN_RP_ID=localhost`, `NEXT_PUBLIC_API_URL=http://127.0.0.1:5000/api`, `SKIP_RECAPTCHA=true`, y secretos locales en `JWT_SECRET` y `JWT_REFRESH_SECRET`. Tanto `api-emitesis` como `web-emitesis` leen este archivo automáticamente.
 
 3. **Inicializar base de datos y arrancar los servicios:**
    ```bash
-   cd api-emitesis
-   npx prisma generate
-   npx prisma migrate deploy
-   npx prisma db seed
-   cd ..
+   npm run db:generate
+   npm run db:migrate
+   npm run db:seed
    npm run dev
    ```
    - **Frontend (`web-emitesis`):** `http://localhost:3005`
@@ -46,9 +47,10 @@ El repositorio está estructurado como un monorepo npm workspaces compuesto por 
 
 | Alcance | Comando | Descripción |
 | :--- | :--- | :--- |
-| **Raíz** | `npm run dev` | Inicia backend y frontend concurrentemente. |
-| **Raíz** | `npm run dev:back` | Inicia únicamente `api-emitesis` en modo watch (puerto `5000`). |
+| **Raíz** | `npm run dev` | Inicia backend y frontend concurrentemente leyendo `.env` de la raíz. |
+| **Raíz** | `npm run dev:back` | Inicia únicamente `api-emitesis` en modo watch (puerto `API_PORT`, defecto `5000`). |
 | **Raíz** | `npm run dev:front` | Inicia únicamente `web-emitesis` con Turbopack (puerto `3005`). |
+| **Raíz (Prisma)** | `npm run db:generate` / `db:migrate` / `db:seed` | Ejecuta Prisma CLI (`generate`, `migrate deploy`, `db seed`) cargando el `.env` raíz. |
 | **Backend (`api-emitesis`)** | `npm run build` | Ejecuta `npx prisma generate && nest build`. |
 | **Backend (`api-emitesis`)** | `npm run test` / `npm run test:cov` | Ejecuta pruebas unitarias Jest (con o sin cobertura). |
 | **Backend (`api-emitesis`)** | `npm run test:e2e` | Ejecuta pruebas End-to-End con Supertest. |

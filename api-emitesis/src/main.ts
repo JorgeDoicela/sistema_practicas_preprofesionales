@@ -133,7 +133,7 @@ async function bootstrap() {
   app.useGlobalInterceptors(new TransformInterceptor());
   app.enableShutdownHooks();
 
-  const port = process.env.PORT ?? 5000;
+  const port = process.env.PORT ?? process.env.API_PORT ?? 5000;
   await app.listen(port, '0.0.0.0');
   console.log(`Backend running on: http://localhost:${port}`);
   console.log(`Frontend running on: ${process.env.WEBAUTHN_ORIGIN ?? 'http://localhost:3005'}`);

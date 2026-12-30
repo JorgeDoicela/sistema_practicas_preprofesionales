@@ -17,7 +17,10 @@ Este documento detalla los requisitos de entorno, variables de configuración, s
 
 ## 2. Catálogo de Variables de Entorno
 
-Plantilla base de producción en [.env.example](../../.env.example). En desarrollo local sin Docker, las variables de backend residen en `api-emitesis/.env` y las del frontend en `web-emitesis/.env.local`.
+Plantilla única en [.env.example](../../.env.example). Tanto desarrollo local (`.env` en la raíz del repositorio) como producción (`~/emitesis/.env` con Docker Compose) utilizan un **único archivo `.env` como fuente de verdad**:
+- `api-emitesis` resuelve `../.env` mediante `ConfigModule.forRoot` y lee `process.env.PORT ?? process.env.API_PORT ?? 5000`.
+- `web-emitesis` carga `../.env` al inicio de `next.config.ts` usando `process.loadEnvFile` (sin sobrescribir `process.env` en Docker/CI) y expone únicamente las variables públicas `NEXT_PUBLIC_*`.
+- Prisma CLI utiliza el wrapper [scripts/with-root-env.js](../../scripts/with-root-env.js) desde los scripts `db:*` del `package.json` raíz.
 
 | Variable | Ámbito | Obligatoria | Valor por Defecto / Ejemplo | Descripción |
 | :--- | :--- | :--- | :--- | :--- |
@@ -59,8 +62,11 @@ Plantilla base de producción en [.env.example](../../.env.example). En desarrol
 | Comando | Acción |
 | :--- | :--- |
 | `npm run dev` | Ejecuta concurrentemente `dev:back`, `dev:front` e `info` mediante `concurrently` (nota: el script `info` invoca `powershell -Command`, por lo que depende de Windows; en Linux/macOS ejecute `dev:back` y `dev:front` por separado). |
-| `npm run dev:back` | Inicia `api-emitesis` en modo watch (`http://localhost:5000`). |
+| `npm run dev:back` | Inicia `api-emitesis` en modo watch (puerto `API_PORT`, defecto `5000`). |
 | `npm run dev:front` | Inicia `web-emitesis` con Turbopack en puerto `3005` (`http://localhost:3005`). |
+| `npm run db:generate` | Ejecuta `npx prisma generate` en `api-emitesis` cargando `.env` raíz. |
+| `npm run db:migrate` / `db:migrate:dev` | Ejecuta `prisma migrate deploy` / `migrate dev` cargando `.env` raíz. |
+| `npm run db:seed` / `db:studio` | Ejecuta `prisma db seed` / `prisma studio` cargando `.env` raíz. |
 
 ### 3.2 Backend (`api-emitesis/package.json`)
 
@@ -90,15 +96,14 @@ Plantilla base de producción en [.env.example](../../.env.example). En desarrol
    ```bash
    npm install --legacy-peer-deps
    ```
-2. Configurar `api-emitesis/.env` apuntando a la instancia PostgreSQL local y definiendo `JWT_SECRET` y `JWT_REFRESH_SECRET`.
-3. Generar cliente Prisma, aplicar migraciones y (opcionalmente) cargar datos de prueba:
+2. Copiar [.env.example](../../.env.example) a `.env` en la raíz del repositorio y ajustar los valores locales (`localhost:5432`, `NEXT_PUBLIC_API_URL=http://127.0.0.1:5000/api`, `SKIP_RECAPTCHA=true`, `JWT_SECRET`, `JWT_REFRESH_SECRET`).
+3. Generar cliente Prisma, aplicar migraciones y (opcionalmente) cargar datos de prueba desde la raíz:
    ```bash
-   cd api-emitesis
-   npx prisma generate
-   npx prisma migrate deploy
-   npx prisma db seed
+   npm run db:generate
+   npm run db:migrate
+   npm run db:seed
    ```
-4. Desde la raíz del repositorio, iniciar ambos servicios:
+4. Iniciar ambos servicios desde la raíz:
    ```bash
    npm run dev
    ```

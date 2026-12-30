@@ -14,11 +14,7 @@ Aplicación web construida con **Next.js 16 (App Router)**, **React 19**, **Type
 
 Requisitos: Node.js 22+ y API local corriendo en el puerto `5000`.
 
-1. Crear `web-emitesis/.env.local`:
-   ```env
-   NEXT_PUBLIC_API_URL=http://localhost:5000/api
-   NEXT_PUBLIC_RECAPTCHA_SITE_KEY=
-   ```
+1. Configurar `NEXT_PUBLIC_API_URL` (ej. `http://127.0.0.1:5000/api`) y `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` en el archivo único `.env` de la **raíz del repositorio** (`next.config.ts` lo carga automáticamente en desarrollo local sin sobrescribir `process.env`).
 2. Ejecutar desde la raíz del monorepo (`npm run dev`) o dentro de `web-emitesis/`:
    ```bash
    npm run dev
