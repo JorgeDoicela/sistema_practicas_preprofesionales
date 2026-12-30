@@ -237,6 +237,15 @@ export function DashboardMain() {
     }
   }, [t]);
 
+  async function loadAnnouncements() {
+    try {
+      const active = await announcementsService.findActive();
+      setAnnouncements(active);
+    } catch (e) {
+      console.error("Error loading announcements", e);
+    }
+  }
+
   useEffect(() => {
     const savedUser = localStorage.getItem("user");
     if (!savedUser) {
@@ -264,15 +273,6 @@ export function DashboardMain() {
       setLoading(false);
     }
   }, [loadDashboard, selectedCareerId]);
-
-  const loadAnnouncements = async () => {
-    try {
-      const active = await announcementsService.findActive();
-      setAnnouncements(active);
-    } catch (e) {
-      console.error("Error loading announcements", e);
-    }
-  };
 
   const stats = useMemo(() => {
     if (!appRole) {

@@ -62,12 +62,10 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
 
       newSocket.on("connect", () => {
         setConnected(true);
-        console.log("Socket connected to notifications namespace");
       });
 
       newSocket.on("disconnect", () => {
         setConnected(false);
-        console.log("Socket disconnected");
       });
 
       newSocket.on("newNotification", (data: any) => {

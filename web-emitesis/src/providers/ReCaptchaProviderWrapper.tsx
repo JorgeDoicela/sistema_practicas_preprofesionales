@@ -5,11 +5,14 @@ import { GoogleReCaptchaProvider } from 'react-google-recaptcha-v3';
 
 interface ReCaptchaProviderWrapperProps {
   children: React.ReactNode;
+  siteKey?: string;
 }
 
-export function ReCaptchaProviderWrapper({ children }: ReCaptchaProviderWrapperProps) {
-  const siteKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || "6Lej8bosAAAAAHS1jnehMjfBm1FZ6a6a__3Yuteg";
-  
+export function ReCaptchaProviderWrapper({ children, siteKey }: ReCaptchaProviderWrapperProps) {
+  if (!siteKey) {
+    return <>{children}</>;
+  }
+
   return (
     <GoogleReCaptchaProvider
       reCaptchaKey={siteKey}

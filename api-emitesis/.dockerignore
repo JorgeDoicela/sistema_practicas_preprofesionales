@@ -1,7 +1,9 @@
 node_modules
 dist
-coverage
 .git
 *.log
-.env
-.env.*
+.env*
+uploads
+test
+README.md
+*.spec.ts

@@ -25,7 +25,6 @@ export function Navbar() {
         "/estudiante",
         "/empresa",
         "/dashboard",
-        "/registrarse",
         "/reset-password",
         "/olvido-password"
     ];

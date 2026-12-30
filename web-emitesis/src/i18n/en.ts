@@ -2342,7 +2342,7 @@ export const en = {
     },
     sidebar: {
       transferTitle: "International Transfer",
-      transferDesc: "Your data may be stored in data centers located outside Ecuador (AWS/Vercel). These providers comply with international security standards approved by DINARP.",
+      transferDesc: "Your data may be stored in data centers located outside Ecuador (AWS). These providers comply with international security standards approved by DINARP.",
       protectedInfra: "Protected Infrastructure",
       doubts: "Have doubts?",
       dpoDesc: "If you wish to contact our Data Protection Officer (DPO) directly, write to:",

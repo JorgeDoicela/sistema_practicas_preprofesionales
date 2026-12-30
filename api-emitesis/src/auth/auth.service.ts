@@ -35,15 +35,15 @@ export class AuthService {
     const secretKey = this.configService.get<string>('RECAPTCHA_SECRET_KEY');
     const skipRecaptcha = this.configService.get<string>('SKIP_RECAPTCHA') === 'true';
 
-    // Bypass por token especial de desarrollo/resiliencia o configuración explícita
-    if (skipRecaptcha || token === 'dev_bypass') {
-      console.warn('--- RECAPTCHA BYPASS: Bypass activo (skipRecaptcha o dev_bypass). Saltando validación. ---');
+    // Bypass solo permitido explícitamente (SKIP_RECAPTCHA=true) o en entorno no productivo
+    const isProduction = process.env.NODE_ENV === 'production';
+    if (skipRecaptcha || (!isProduction && token === 'dev_bypass')) {
+      console.warn('--- RECAPTCHA BYPASS: Bypass activo. Saltando validación. ---');
       return true;
     }
     
-    // Si no hay clave configurada o es el placeholder inicial
-    if (!secretKey || secretKey === 'PONER_AQUI_TU_CLAVE_SECRETA_DE_GOOGLE') {
-      console.warn('reCAPTCHA Secret Key no configurada o incompleta. Use SKIP_RECAPTCHA=true para bypass local.');
+    if (!secretKey) {
+      console.warn('RECAPTCHA_SECRET_KEY no configurada. Use SKIP_RECAPTCHA=true para bypass local.');
       return true;
     }
 
@@ -70,7 +70,6 @@ export class AuthService {
 
       // Validación de Score (0.0 - 1.0). 0.5 es un umbral estándar.
       const score = response.data.score ?? 0;
-      console.log(`[reCAPTCHA v3] Score: ${score} | Action: ${response.data.action}`);
 
       if (score < 0.5) {
           console.warn(`--- BLOQUEO POR SCORE BAJO (${score}) (TOLERADO) ---`);
@@ -156,8 +155,6 @@ export class AuthService {
   }
 
   async registerCompany(dto: RegisterCompanyDto) {
-    console.log('--- BACKEND DEBUG: registerCompany iniciado ---');
-    console.log('DTO recibido:', JSON.stringify(dto));
     const {
       email,
       password,
@@ -169,17 +166,11 @@ export class AuthService {
       recaptchaToken,
     } = dto;
 
-    // Verificar reCAPTCHA
-    console.log('Iniciando registro para:', email);
     const isRecaptchaValid = await this.verifyRecaptcha(recaptchaToken);
     if (!isRecaptchaValid) {
-      console.error('Fallo de reCAPTCHA para registro');
       throw new BadRequestException('Validación de reCAPTCHA fallida');
     }
 
-    console.log('Buscando usuario existente...');
-
-    // Check if user already exists
     const existingUser = await this.prisma.user.findUnique({
       where: { email },
     });
@@ -188,7 +179,6 @@ export class AuthService {
       throw new ConflictException('El correo electrónico ya está registrado');
     }
 
-    // Check if company already exists by RUC
     const existingCompany = await this.prisma.company.findUnique({
       where: { ruc },
     });
@@ -199,19 +189,16 @@ export class AuthService {
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Create Company first
     const company = await this.prisma.company.create({
       data: {
         ruc,
         name: companyName,
         address,
         representative,
-        email, // Using the same email for company contact by default
+        email,
       },
     });
 
-    // Create User linked to the Company
-    console.log('Creando usuario vinculado a empresa...');
     const user = await this.prisma.user.create({
       data: {
         email,
@@ -222,15 +209,9 @@ export class AuthService {
       },
     });
 
-    console.log('Registro completado con éxito');
-    
-    // Enviar email de bienvenida
     try {
-      console.log('Intentando enviar email a:', user.email);
       const emailRes = await this.emailService.sendWelcomeEmail(user.email, user.fullName);
-      if (emailRes.success) {
-        console.log('Email enviado correctamente');
-      } else {
+      if (!emailRes.success) {
         console.error('El servicio de email devolvió error:', (emailRes as { error: string }).error);
       }
     } catch (emailError: unknown) {
@@ -297,6 +278,14 @@ export class AuthService {
   }
 
   async refreshTokens(userId: string, refreshToken: string) {
+    try {
+      await this.jwtService.verifyAsync(refreshToken, {
+        secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
+      });
+    } catch {
+      throw new ForbiddenException('Token de refresco inválido o expirado');
+    }
+
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
     });

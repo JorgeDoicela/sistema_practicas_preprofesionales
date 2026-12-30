@@ -8,6 +8,18 @@ import { EvaluationsService } from '../evaluations/evaluations.service';
 import { SystemLogsService } from '../system-logs/system-logs.service';
 import { BridgeService } from '../core/bridge.service';
 
+const SAFE_USER_SELECT = {
+  id: true,
+  email: true,
+  fullName: true,
+  role: true,
+  cedula: true,
+  careerId: true,
+  companyId: true,
+  isActive: true,
+  createdAt: true,
+} as const;
+
 @Injectable()
 export class InternshipsService {
   constructor(
@@ -114,9 +126,9 @@ export class InternshipsService {
             ] : undefined)
           },
           include: {
-            student: true,
+            student: { select: SAFE_USER_SELECT },
             company: true,
-            tutor: true
+            tutor: { select: SAFE_USER_SELECT }
           }
         });
 
@@ -241,9 +253,9 @@ export class InternshipsService {
         take: limit,
         where,
         include: {
-          student: true,
+          student: { select: SAFE_USER_SELECT },
           company: true,
-          tutor: true,
+          tutor: { select: SAFE_USER_SELECT },
           career: true,
           attendances: {
             orderBy: { checkIn: 'desc' },
@@ -275,7 +287,7 @@ export class InternshipsService {
     return this.prisma.internship.findMany({
       where: { tutorId },
       include: {
-        student: true,
+        student: { select: SAFE_USER_SELECT },
         company: true,
         documents: true,
         attendances: {
@@ -296,9 +308,9 @@ export class InternshipsService {
     return this.prisma.internship.findMany({
       where: { studentId },
       include: {
-        student: true,
+        student: { select: SAFE_USER_SELECT },
         company: true,
-        tutor: true,
+        tutor: { select: SAFE_USER_SELECT },
         documents: true,
         attendances: {
           orderBy: { checkIn: 'desc' },
@@ -317,9 +329,9 @@ export class InternshipsService {
     return this.prisma.internship.findMany({
       where: { companyId },
       include: {
-        student: true,
+        student: { select: SAFE_USER_SELECT },
         company: true,
-        tutor: true,
+        tutor: { select: SAFE_USER_SELECT },
         evaluations: true,
         attendances: true,
       },
@@ -371,9 +383,9 @@ export class InternshipsService {
     const internship = await this.prisma.internship.findUnique({
       where: { id },
       include: {
-        student: true,
+        student: { select: SAFE_USER_SELECT },
         company: true,
-        tutor: true,
+        tutor: { select: SAFE_USER_SELECT },
         attendances: true,
         documents: true,
         evaluations: true,

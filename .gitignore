@@ -88,9 +88,4 @@ $RECYCLE.BIN/
 # 7. Herramientas de Despliegue y Cloud
 # ==========================================
 .vercel
-.terraform/
-*.tfstate
-*.tfstate.backup
-*.tfvars
-.terraform.lock.hcl
 

@@ -25,7 +25,6 @@ export default function MapComponent({ center, zoom = 14, points = [], radiusM, 
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
   const markersRef = useRef<L.Marker[]>([]);
-  const circleRef = useRef<L.Circle | null>(null);
   const circlesRef = useRef<L.Circle[]>([]);
 
   const initialCenterRef = useRef(center);

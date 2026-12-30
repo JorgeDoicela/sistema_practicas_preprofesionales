@@ -3,7 +3,7 @@
  * (definido en package.json → prisma.seed). Purga todas las tablas al inicio.
  *
  * Entornos:
- * - Desarrollo: Neon (api-emitesis/.env) → npx prisma db seed
+ * - Desarrollo: PostgreSQL local (api-emitesis/.env) → npx prisma db seed
  * - Producción AWS: ~/emitesis → ./manage-db.sh seed o reset --force
  *
  * Login demo: password123 | Admin: cristhofer.parreno@adm.istpet.edu.ec

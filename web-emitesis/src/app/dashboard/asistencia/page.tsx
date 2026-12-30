@@ -269,29 +269,6 @@ export default function AsistenciaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modalOpen, modalStep, cameraFacing]);
 
-  // Paso biométrico: comprobar soporte+credencial y luego auto-disparar verificación
-  useEffect(() => {
-    if (!modalOpen || modalStep !== "biometric") return;
-    let cancelled = false;
-    void (async () => {
-      const supported = await webAuthn.checkSupport();
-      if (cancelled) return;
-      const registered = await webAuthn.checkCredentialStatus();
-      if (cancelled) return;
-      setBiometricPlatformOk(supported);
-      setHasSavedCredential(registered);
-      if (!supported) {
-        setModalError(t.asistencia.modal.biometricUnsupported);
-        return;
-      }
-      setModalError(null);
-      // Auto-disparar la verificación biométrica (no esperar que el usuario pulse)
-      await handleBiometricAction(registered);
-    })();
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modalOpen, modalStep]);
-
   // ── Paso 1: Capturar foto ────────────────────────────────────────────────
   const handleCapturePhoto = async () => {
     if (modalAction === "OUT" && !checkoutDescription.trim()) {
@@ -310,29 +287,8 @@ export default function AsistenciaPage() {
     }
   };
 
-  // ── Paso 2: Verificar huella (llamado automáticamente + manualmente en reintentos)
-  const handleBiometricAction = useCallback(async (hasCredential: boolean) => {
-    setModalError(null);
-    const ok = hasCredential
-      ? await webAuthn.authenticate()
-      : await webAuthn.registerBiometric();
-    if (!ok) {
-      setModalError(webAuthn.error || t.asistencia.modal.stepError);
-      return;
-    }
-    await handleSubmitAttendance();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [webAuthn]);
-
-  /** Wrapper para el botón de reintento manual */
-  const handleBiometricRetry = async () => {
-    if (biometricPlatformOk === false) return;
-    const hasCredential = hasSavedCredential ?? await webAuthn.checkCredentialStatus();
-    await handleBiometricAction(hasCredential);
-  };
-
   // ── Paso 3: Enviar check-in/out ──────────────────────────────────────────
-  const handleSubmitAttendance = async () => {
+  async function handleSubmitAttendance() {
     setModalStep("submitting");
     setModalError(null);
     setGpsStatusText(t.asistencia.modal.gpsFetching);
@@ -387,7 +343,50 @@ export default function AsistenciaPage() {
       setModalError(apiMessage || geoErrorMessage(err));
       setModalStep("error");
     }
+  }
+
+  // ── Paso 2: Verificar huella (llamado automáticamente + manualmente en reintentos)
+  const handleBiometricAction = useCallback(async (hasCredential: boolean) => {
+    setModalError(null);
+    const ok = hasCredential
+      ? await webAuthn.authenticate()
+      : await webAuthn.registerBiometric();
+    if (!ok) {
+      setModalError(webAuthn.error || t.asistencia.modal.stepError);
+      return;
+    }
+    await handleSubmitAttendance();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [webAuthn]);
+
+  /** Wrapper para el botón de reintento manual */
+  const handleBiometricRetry = async () => {
+    if (biometricPlatformOk === false) return;
+    const hasCredential = hasSavedCredential ?? await webAuthn.checkCredentialStatus();
+    await handleBiometricAction(hasCredential);
   };
+
+  // Paso biométrico: comprobar soporte+credencial y luego auto-disparar verificación
+  useEffect(() => {
+    if (!modalOpen || modalStep !== "biometric") return;
+    let cancelled = false;
+    void (async () => {
+      const supported = await webAuthn.checkSupport();
+      if (cancelled) return;
+      const registered = await webAuthn.checkCredentialStatus();
+      if (cancelled) return;
+      setBiometricPlatformOk(supported);
+      setHasSavedCredential(registered);
+      if (!supported) {
+        setModalError(t.asistencia.modal.biometricUnsupported);
+        return;
+      }
+      setModalError(null);
+      await handleBiometricAction(registered);
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modalOpen, modalStep]);
 
   const closeModal = () => {
     camera.stopCamera();

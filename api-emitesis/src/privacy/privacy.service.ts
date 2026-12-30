@@ -167,7 +167,11 @@ export class PrivacyService {
     const updated = await this.prisma.dataRequest.update({
       where: { id: requestId },
       data: { response, status, updatedAt: new Date() },
-      include: { user: true },
+      include: {
+        user: {
+          select: { id: true, email: true, fullName: true, role: true },
+        },
+      },
     });
 
     // RF-LOPDP Art. 22: si se aprueba una solicitud de CANCELACION,

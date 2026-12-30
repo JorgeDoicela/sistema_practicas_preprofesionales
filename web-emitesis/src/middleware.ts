@@ -46,7 +46,7 @@ export function middleware(request: NextRequest) {
   // 2. Lógica de Redirección Proactiva
   
   // SI ESTÁ LOGEADO y trata de ir a Login/Registro → Redirigir a su Dashboard
-  if (token && user && (pathname === '/login' || pathname === '/registrarse' || pathname === '/')) {
+  if (token && user && (pathname === '/login' || pathname === '/')) {
     const role = user.role as Role;
     const homePath = ROLE_REDIRECTS[role] || '/dashboard';
     return NextResponse.redirect(new URL(homePath, request.url));

@@ -13,33 +13,26 @@ import { join } from 'path';
 import * as fs from 'fs';
 
 async function bootstrap() {
-  // Ajuste automático solo si alguien usa @db:5432 fuera de Docker (@db → 127.0.0.1).
-  // Desarrollo con Neon y producción en VPS (Docker inyecta postgres@db) no pasan por aquí.
-  const isDocker = fs.existsSync('/.dockerenv');
-  if (!isDocker) {
-    if (process.env.DATABASE_URL?.includes('@db:5432')) {
-      process.env.DATABASE_URL = process.env.DATABASE_URL.replace('@db:5432', '@127.0.0.1:5432');
-      console.log(`\x1b[33m[Host-Local]\x1b[0m DATABASE_URL redirigida a PostgreSQL local (Docker): ${process.env.DATABASE_URL}`);
-    }
-    if (process.env.DIRECT_URL?.includes('@db:5432')) {
-      process.env.DIRECT_URL = process.env.DIRECT_URL.replace('@db:5432', '@127.0.0.1:5432');
-    }
-  }
-
   const isProduction = process.env.NODE_ENV === 'production';
   const app = await NestFactory.create(AppModule, {
     logger: isProduction ? ['error', 'warn'] : ['error', 'warn', 'log'],
   });
 
-  // Habilitar lectura de cabeceras de proxy inverso (Nginx / Cloudflare)
+  // Habilitar lectura de cabeceras de proxy inverso (Nginx)
   app.getHttpAdapter().getInstance().set('trust proxy', 1);
+
+  app.use(helmet({
+    contentSecurityPolicy: isProduction ? undefined : false,
+    crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  }));
 
   app.use(json({ limit: '10mb' }));
   app.use(urlencoded({ extended: true, limit: '10mb' }));
 
   // Servir estáticos de subcarpetas específicas de uploads para evitar descarga pública de copias de seguridad
   const uploadsPath = join(process.cwd(), 'uploads');
-  const staticDirs = ['documents', 'agreements', 'templates', 'photos', 'absences'];
+  const staticDirs = ['documents', 'agreements', 'templates', 'photos', 'absences', 'certificates'];
   for (const dir of staticDirs) {
     const fullDir = join(uploadsPath, dir);
     if (!fs.existsSync(fullDir)) {
@@ -55,30 +48,26 @@ async function bootstrap() {
     next();
   });
 
-  const config = new DocumentBuilder()
-    .setTitle('EmiTesis API')
-    .setDescription('Documentación interactiva del Sistema de Gestión de Prácticas Preprofesionales ISTPET')
-    .setVersion('1.0')
-    .addTag('Auth', 'Endpoints de autenticación y acceso')
-    .addTag('System logs', 'Registro de actividad del sistema (solo administrador)')
-    .addTag('Users', 'Gestión de usuarios del sistema')
-    .addTag('Agreements', 'Gestión de convenios institucionales')
-    .addTag('Internships', 'Gestión de solicitudes y procesos de prácticas')
-    .addBearerAuth()
-    .build();
+  if (!isProduction) {
+    const config = new DocumentBuilder()
+      .setTitle('EmiTesis API')
+      .setDescription('Documentación interactiva del Sistema de Gestión de Prácticas Preprofesionales ISTPET')
+      .setVersion('1.0')
+      .addTag('Auth', 'Endpoints de autenticación y acceso')
+      .addTag('System logs', 'Registro de actividad del sistema (solo administrador)')
+      .addTag('Users', 'Gestión de usuarios del sistema')
+      .addTag('Agreements', 'Gestión de convenios institucionales')
+      .addTag('Internships', 'Gestión de solicitudes y procesos de prácticas')
+      .addBearerAuth()
+      .build();
 
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document, {
-    swaggerOptions: {
-      persistAuthorization: true,
-    },
-  });
-
-  app.use(helmet({
-    contentSecurityPolicy: isProduction ? undefined : false,
-    crossOriginEmbedderPolicy: false,
-    crossOriginResourcePolicy: { policy: "cross-origin" },
-  }));
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api/docs', app, document, {
+      swaggerOptions: {
+        persistAuthorization: true,
+      },
+    });
+  }
 
   const corsOrigins = (process.env.CORS_ORIGINS ?? '')
     .split(',')

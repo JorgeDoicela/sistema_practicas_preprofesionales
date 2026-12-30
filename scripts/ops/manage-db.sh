@@ -1,50 +1,21 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # =====================================================================
-#   EMITESIS CORE - GESTOR DE BASE DE DATOS UNIFICADO
+# EmiTesis - Gestor de Base de Datos (Produccion AWS)
 # =====================================================================
 # Uso en VPS: cd ~/emitesis && ./manage-db.sh [comando]
-#
-# Comandos: migrate | seed | reset [--force] | repair | backup | help
-#
-# REGLAS:
-# - Producción AWS: Postgres en Docker (db). NO es Neon.
-# - reset/repair usan "migrate reset" + seed, NUNCA "db push --force-reset".
-# - Si api está reiniciando, el script usa "docker compose run" en lugar de exec.
-# - repair: solo para error Prisma P3005.
-#
-# Credenciales demo tras seed: password123
-# Admin: cristhofer.parreno@adm.istpet.edu.ec (emails ASCII, sin ñ)
-#
-# Documentación: scripts/ops/README.md
+# Comandos: deploy-migrate | migrate | seed | reset [--force] | repair | backup | help
 
-set -e
+set -euo pipefail
 
-# Códigos de colores ANSI para una visualización premium
-GREEN='\033[0;32m'
-RED='\033[0;31m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-PURPLE='\033[0;35m'
-CYAN='\033[0;36m'
-NC='\033[0m' # Sin color
+readonly COMPOSE_FILE="docker-compose.prod.yml"
+readonly DB_CONTAINER="emitesis-db-prod"
+readonly API_CONTAINER="emitesis-api-prod"
 
-log_info() {
-    echo -e "${BLUE}[INFO]${NC} $1"
-}
+log_info()  { echo "[$(date '+%Y-%m-%d %H:%M:%S')] [INFO] $*"; }
+log_warn()  { echo "[$(date '+%Y-%m-%d %H:%M:%S')] [WARN] $*"; }
+log_error() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] [ERROR] $*" >&2; }
+die()       { log_error "$*"; exit 1; }
 
-log_success() {
-    echo -e "${GREEN}[✔]${NC} $1"
-}
-
-log_warning() {
-    echo -e "${YELLOW}[!]${NC} $1"
-}
-
-log_error() {
-    echo -e "${RED}[✘]${NC} $1"
-}
-
-# Detectar inteligentemente si estamos en un dispositivo de entrada interactivo (TTY)
 if [ -t 0 ] && [ -t 1 ]; then
     DOCKER_EXEC_OPTS="-it"
 else
@@ -52,70 +23,67 @@ else
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ -f "$SCRIPT_DIR/docker-compose.prod.yml" ] || [ -f "$SCRIPT_DIR/docker-compose.yml" ]; then
+if [ -f "${SCRIPT_DIR}/${COMPOSE_FILE}" ]; then
     PROJECT_ROOT="$SCRIPT_DIR"
 else
-    PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+    PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 fi
 cd "$PROJECT_ROOT"
 
-if [ -f "docker-compose.prod.yml" ]; then
-    COMPOSE_FILE="docker-compose.prod.yml"
-elif [ -f "docker-compose.yml" ]; then
-    COMPOSE_FILE="docker-compose.yml"
-else
-    log_error "No se encontró docker-compose.prod.yml ni docker-compose.yml."
-    exit 1
+[ -f "$COMPOSE_FILE" ] || die "No se encontro ${COMPOSE_FILE} en ${PROJECT_ROOT}."
+
+if [ -f ".env" ]; then
+    set -a
+    # shellcheck disable=SC1091
+    source ".env"
+    set +a
 fi
+
+DB_USER="${POSTGRES_USER:-postgres}"
+DB_NAME="${POSTGRES_DB:-emitesis_db}"
 
 if docker compose version >/dev/null 2>&1; then
     COMPOSE_CMD=(docker compose -f "$COMPOSE_FILE")
 elif command -v docker-compose >/dev/null 2>&1; then
     COMPOSE_CMD=(docker-compose -f "$COMPOSE_FILE")
 else
-    log_error "No se encontró docker compose ni docker-compose."
-    exit 1
+    die "No se encontro docker compose ni docker-compose."
 fi
-API_CONTAINER="emitesis-api-prod"
 
 mostrar_ayuda() {
-    echo -e "${PURPLE}=====================================================================${NC}"
-    echo -e "${PURPLE}   EMITESIS CORE - GESTOR DE BASE DE DATOS DE PRODUCCIÓN             ${NC}"
-    echo -e "${PURPLE}=====================================================================${NC}"
-    echo -e "Uso: ./manage-db.sh [comando]"
-    echo ""
-    echo -e "Comandos disponibles:"
-    echo -e "  ${CYAN}migrate${NC}            : Sincroniza y ejecuta las migraciones de Prisma sin alterar datos."
-    echo -e "  ${CYAN}seed${NC}               : Puebla la base de datos con los registros institucionales."
-    echo -e "  ${CYAN}reset${NC}              : Purga por completo la base de datos e inicializa de cero"
-    echo -e "                       (Advertencia: Ejecuta drop total, recreamiento y seed)."
-    echo -e "  ${CYAN}reset --force${NC}      : Realiza el restablecimiento total omitiendo la confirmación."
-    echo -e "  ${CYAN}repair${NC}             : Repara error P3005 (schema sin historial de migraciones)."
-    echo -e "  ${CYAN}backup${NC}             : Genera una copia de seguridad comprimida e inmediata en disco."
-    echo -e "  ${CYAN}help${NC}               : Muestra este panel informativo."
-    echo -e "${PURPLE}=====================================================================${NC}"
+    cat <<'EOF'
+Uso: ./manage-db.sh [comando]
+
+Comandos disponibles (Produccion AWS):
+  deploy-migrate   Levanta db, aplica migraciones (usado por CI/CD) y repara P3005 si aplica.
+  migrate          Aplica migraciones pendientes de Prisma sin alterar datos y reinicia API.
+  seed             Ejecuta el seeder de base de datos y reinicia API.
+  reset [--force]  Purga la base de datos, recrea tablas, ejecuta seed y reinicia API.
+  repair           Repara error Prisma P3005 (schema sin _prisma_migrations).
+  backup           Genera un respaldo comprimido mediante backup-db.sh.
+  help             Muestra esta ayuda.
+EOF
 }
 
-verificar_entorno() {
-    log_info "Analizando contenedores activos en el sistema..."
-
-    if docker ps --format '{{.Names}}' | grep -q "^emitesis-api-prod$"; then
-        API_CONTAINER="emitesis-api-prod"
-        log_success "Detectado entorno de producción activo ('$API_CONTAINER')."
-    elif docker ps --format '{{.Names}}' | grep -q "^emitesis-api$"; then
-        API_CONTAINER="emitesis-api"
-        log_success "Detectado entorno local/desarrollo activo ('$API_CONTAINER')."
-    else
-        log_warning "Contenedor API no detectado en ejecución estable."
+verificar_db() {
+    if ! docker ps --format '{{.Names}}' | grep -q "^${DB_CONTAINER}$"; then
+        die "PostgreSQL (${DB_CONTAINER}) no esta activo. Ejecuta: docker compose -f ${COMPOSE_FILE} up -d db"
     fi
+}
 
-    if docker ps --format '{{.Names}}' | grep -qE '^(emitesis-db-prod|emitesis-db)$'; then
-        log_success "PostgreSQL activo."
-    else
-        log_error "PostgreSQL no está activo. Levante el stack con:"
-        log_error "  docker compose -f $COMPOSE_FILE up -d db"
-        exit 1
-    fi
+esperar_db() {
+    log_info "Asegurando que PostgreSQL (${DB_CONTAINER}) este activo..."
+    "${COMPOSE_CMD[@]}" up -d db
+
+    local ready=false
+    for _ in $(seq 1 30); do
+        if docker exec "$DB_CONTAINER" pg_isready -U "$DB_USER" -d "$DB_NAME" >/dev/null 2>&1; then
+            ready=true
+            break
+        fi
+        sleep 2
+    done
+    [ "$ready" = true ] || die "PostgreSQL no respondio a tiempo."
 }
 
 api_esta_ejecutable() {
@@ -125,14 +93,12 @@ api_esta_ejecutable() {
 
 api_prisma_cmd() {
     local cmd="$1"
-
     if api_esta_ejecutable; then
-        docker exec $DOCKER_EXEC_OPTS "$API_CONTAINER" sh -c "$cmd"
+        docker exec "$DOCKER_EXEC_OPTS" "$API_CONTAINER" sh -c "$cmd"
         return
     fi
-
-    log_warning "API no ejecutable (reiniciando o caída). Usando contenedor temporal..."
-    SKIP_PRISMA_SEED=true "${COMPOSE_CMD[@]}" run --rm --no-deps api sh -c "$cmd"
+    log_warn "API no ejecutable; usando contenedor temporal..."
+    "${COMPOSE_CMD[@]}" run --rm --no-deps -e SKIP_PRISMA_SEED=true api sh -c "$cmd"
 }
 
 reiniciar_api() {
@@ -140,99 +106,118 @@ reiniciar_api() {
     "${COMPOSE_CMD[@]}" up -d api
 }
 
-db_container_name() {
-    if docker ps --format '{{.Names}}' | grep -q '^emitesis-db-prod$'; then
-        echo "emitesis-db-prod"
-    else
-        echo "emitesis-db"
-    fi
-}
-
 limpiar_schema_public() {
-    local db_container
-    db_container="$(db_container_name)"
-    log_warning "Eliminando schema public para reconstruir migraciones desde cero..."
-    docker exec -i "$db_container" psql -U postgres -d emitesis_db -v ON_ERROR_STOP=1 -c \
-        "DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO postgres; GRANT ALL ON SCHEMA public TO public;"
+    log_warn "Eliminando schema public en ${DB_CONTAINER}..."
+    docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -c \
+        "DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO ${DB_USER}; GRANT ALL ON SCHEMA public TO public;"
 }
 
-case "$1" in
+COMMAND="${1:-help}"
+FLAG="${2:-}"
+
+case "$COMMAND" in
+    deploy-migrate)
+        esperar_db
+        docker stop "$API_CONTAINER" >/dev/null 2>&1 || true
+
+        log_info "Ejecutando prisma migrate deploy..."
+        set +e
+        DEPLOY_OUTPUT="$("${COMPOSE_CMD[@]}" run --rm --no-deps -e SKIP_PRISMA_SEED=true api npx prisma migrate deploy 2>&1)"
+        DEPLOY_STATUS=$?
+        set -e
+
+        if [ "$DEPLOY_STATUS" -eq 0 ]; then
+            log_info "Migraciones aplicadas correctamente."
+            exit 0
+        fi
+
+        echo "$DEPLOY_OUTPUT"
+
+        if echo "$DEPLOY_OUTPUT" | grep -q "P3005"; then
+            log_warn "Detectado P3005 (schema sin historial de migraciones). Reparando..."
+            limpiar_schema_public
+            "${COMPOSE_CMD[@]}" run --rm --no-deps -e SKIP_PRISMA_SEED=true api npx prisma migrate deploy
+            log_info "Ejecutando seed tras reparacion..."
+            "${COMPOSE_CMD[@]}" run --rm --no-deps -e SKIP_PRISMA_SEED=true api npx prisma db seed
+            log_info "Base de datos reparada y sembrada."
+            exit 0
+        fi
+
+        die "migrate deploy fallo por un motivo distinto a P3005."
+        ;;
+
     migrate)
-        verificar_entorno
-        log_info "Iniciando despliegue de migraciones pendientes de Prisma..."
+        verificar_db
+        log_info "Aplicando migraciones pendientes de Prisma..."
         api_prisma_cmd "npx prisma migrate deploy"
         reiniciar_api
-        log_success "Migraciones aplicadas con éxito sobre la base de datos."
+        log_info "Migraciones aplicadas correctamente."
         ;;
 
     seed)
-        verificar_entorno
-        log_info "Poblando base de datos con semillas institucionales y datos maestros..."
+        verificar_db
+        log_info "Ejecutando seed de base de datos..."
         api_prisma_cmd "npx prisma db seed"
         reiniciar_api
-        log_success "Sembrado de base de datos finalizado correctamente."
+        log_info "Seed completado."
         ;;
 
     reset)
-        verificar_entorno
+        verificar_db
         PROCEDER=false
 
-        if [ "$2" = "--force" ]; then
+        if [ "$FLAG" = "--force" ]; then
             PROCEDER=true
         else
-            echo -e "${RED}=====================================================================${NC}"
-            echo -e "${RED}   ¡ALERTA CRÍTICA! ESTA OPERACIÓN BORRARÁ TODOS LOS DATOS EXISTENTES ${NC}"
-            echo -e "${RED}=====================================================================${NC}"
-            log_warning "Esta acción eliminará registros de usuarios, configuraciones e historial."
-            read -p "¿Está completamente seguro de proceder con el restablecimiento total? (s/N): " confirmacion
+            log_warn "Operacion destructiva: se eliminaran todos los datos de '${DB_NAME}'."
+            read -r -p "Confirmar restablecimiento total? (s/N): " confirmacion
             if [[ "$confirmacion" =~ ^[sS]$ ]]; then
                 PROCEDER=true
             fi
         fi
 
         if [ "$PROCEDER" = true ]; then
-            log_warning "Deteniendo API para evitar conflictos durante el reset..."
-            docker stop "$API_CONTAINER" 2>/dev/null || true
+            log_warn "Deteniendo API..."
+            docker stop "$API_CONTAINER" >/dev/null 2>&1 || true
 
-            log_warning "Purgando la base de datos y recreando tablas vacías..."
+            log_warn "Purgando base de datos y recreando tablas..."
             api_prisma_cmd "npx prisma migrate reset --force --skip-seed"
 
-            log_info "Insertando registros institucionales y de configuración maestros (Seeder)..."
+            log_info "Ejecutando seed..."
             api_prisma_cmd "npx prisma db seed"
 
             reiniciar_api
-            log_success "La base de datos ha sido restablecida e inicializada de forma impecable."
+            log_info "Base de datos restablecida."
         else
-            log_info "Operación cancelada por el usuario. La base de datos permanece intacta."
+            log_info "Operacion cancelada."
         fi
         ;;
 
     repair)
-        verificar_entorno
-        log_warning "Reparando base de datos con error P3005 (tablas sin _prisma_migrations)..."
-        docker stop "$API_CONTAINER" 2>/dev/null || true
+        verificar_db
+        log_warn "Reparando base de datos con error P3005..."
+        docker stop "$API_CONTAINER" >/dev/null 2>&1 || true
 
         if ! api_prisma_cmd "npx prisma migrate reset --force --skip-seed"; then
-            log_warning "migrate reset no aplicó; limpiando schema manualmente..."
+            log_warn "migrate reset no aplico; reconstruyendo schema public..."
             limpiar_schema_public
             api_prisma_cmd "npx prisma migrate deploy"
         fi
 
         api_prisma_cmd "npx prisma db seed"
         reiniciar_api
-        log_success "Base de datos reparada. La API debería arrancar sin P3005."
+        log_info "Base de datos reparada."
         ;;
 
     backup)
         if [ -f "./backup-db.sh" ]; then
             ./backup-db.sh
-        elif [ -f "$SCRIPT_DIR/backup-db.sh" ]; then
-            "$SCRIPT_DIR/backup-db.sh"
-        elif [ -f "$HOME/emitesis/backup-db.sh" ]; then
-            "$HOME/emitesis/backup-db.sh"
+        elif [ -f "${SCRIPT_DIR}/backup-db.sh" ]; then
+            "${SCRIPT_DIR}/backup-db.sh"
+        elif [ -f "${HOME}/emitesis/backup-db.sh" ]; then
+            "${HOME}/emitesis/backup-db.sh"
         else
-            log_error "No se encontró el script 'backup-db.sh' en el directorio de ejecución."
-            exit 1
+            die "No se encontro backup-db.sh."
         fi
         ;;
 

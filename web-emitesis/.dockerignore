@@ -2,8 +2,7 @@ node_modules
 .next
 .git
 *.log
-.env
-.env.local
-.vercel
+.env*
 out
 coverage
+*.tsbuildinfo

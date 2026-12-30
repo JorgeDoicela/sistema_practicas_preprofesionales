@@ -24,7 +24,7 @@ export class WebauthnService {
   }
 
   private get origin(): string {
-    return this.configService.get<string>('WEBAUTHN_ORIGIN') || 'http://localhost:3000';
+    return this.configService.get<string>('WEBAUTHN_ORIGIN') || 'http://localhost:3005';
   }
 
   /** RF-14: Generar opciones para registrar credencial biométrica */
@@ -67,12 +67,6 @@ export class WebauthnService {
     if (!user || !user.webauthnChallenge) {
       throw new BadRequestException('No hay un challenge activo para este usuario');
     }
-
-    console.log('[WebauthnService] Verificando registro:', {
-      expectedChallenge: user.webauthnChallenge,
-      expectedOrigin: this.origin,
-      expectedRPID: this.rpID,
-    });
 
     let verification;
     try {
@@ -158,12 +152,6 @@ export class WebauthnService {
 
     // publicKey se guardó como Base64URLString, reconvertir a Uint8Array
     const publicKeyBuffer = isoBase64URL.toBuffer(storedCredential.publicKey);
-
-    console.log('[WebauthnService] Verificando autenticación:', {
-      expectedChallenge: user.webauthnChallenge,
-      expectedOrigin: this.origin,
-      expectedRPID: this.rpID,
-    });
 
     let verification;
     try {

@@ -30,7 +30,6 @@ export default function LoginPage() {
     const [mfaUserId, setMfaUserId] = useState<string | null>(null);
     const { t } = useLanguage();
 
-    const siteKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || "6Lej8bosAAAAAHS1jnehMjfBm1FZ6a6a__3Yuteg";
     const isDev = process.env.NODE_ENV === "development";
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -40,7 +39,7 @@ export default function LoginPage() {
 
         try {
             let currentToken = null;
-            if (siteKey && executeRecaptcha) {
+            if (executeRecaptcha) {
                 try {
                     currentToken = await executeRecaptcha("login");
                 } catch (recaptchaErr) {
@@ -251,7 +250,7 @@ export default function LoginPage() {
                                         </div>
                                     </div>
 
-                                    {!siteKey && isDev && (
+                                    {!executeRecaptcha && isDev && (
                                         <div className="flex items-start gap-3 p-3.5 bg-amber-50 border border-amber-200 rounded-2xl">
                                             <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
                                             <div>

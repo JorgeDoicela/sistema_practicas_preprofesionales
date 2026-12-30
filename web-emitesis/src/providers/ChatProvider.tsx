@@ -333,6 +333,17 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     };
   }, [initSocket, teardownSocket]);
 
+  const markRead = useCallback(
+    (roomId: string) => {
+      if (socket) socket.emit("markRead", { roomId });
+      setRooms(prev =>
+        prev.map(r => (r.id === roomId ? { ...r, unreadCount: 0 } : r)),
+      );
+      refreshUnread();
+    },
+    [socket, refreshUnread],
+  );
+
   // Cargar historial al cambiar sala activa
   useEffect(() => {
     if (!activeRoomId) return;
@@ -373,17 +384,6 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
       socket.emit("sendMessage", { roomId: activeRoomRef.current, content });
     },
     [socket],
-  );
-
-  const markRead = useCallback(
-    (roomId: string) => {
-      if (socket) socket.emit("markRead", { roomId });
-      setRooms(prev =>
-        prev.map(r => (r.id === roomId ? { ...r, unreadCount: 0 } : r)),
-      );
-      refreshUnread();
-    },
-    [socket, refreshUnread],
   );
 
   const emitTyping = useCallback(() => {

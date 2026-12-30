@@ -187,7 +187,6 @@ export class DocumentsService {
       // Cambio de Lógica: En lugar de bloquear, permitimos la entrega pero informamos
       // que será marcada como Extemporánea. El estado pasará a ser "En Revisión"
       // para que el tutor decida si aceptarla o no.
-      console.log(`[DocumentsService] Entrega tardía detectada para el documento ${document.id}`);
       this.systemLogs.append({
         level: 'WARN',
         category: 'HTTP',

@@ -1,127 +1,69 @@
-# Operaciones — Praxis Hub / EmiTesis
+# Operaciones — Produccion AWS (VPS Debian)
 
-Guía rápida para despliegue y base de datos. **Lee esto antes de tocar producción.**
+Scripts operativos para aprovisionar el servidor Debian, administrar la base de datos y automatizar respaldos en AWS VPS.
 
----
+## Scripts disponibles
 
-## Dos entornos de base de datos (no mezclar)
-
-| Entorno | Dónde | Archivo de conexión |
-|---------|--------|---------------------|
-| **Desarrollo local** (`npm run dev`) | Neon (cloud) | `api-emitesis/.env` |
-| **Producción AWS** (Lightsail VPS) | Postgres en Docker (`db`) | `~/emitesis/.env` (generado por CI) |
-
-Los datos de Neon **no** se copian solos a AWS. Cada uno tiene su propia BD.
+| Script | Responsabilidad | Quien lo ejecuta |
+| --- | --- | --- |
+| `setup-vps.sh` | Bootstrap inicial de un VPS Debian nuevo (Docker + Compose v2, grupo `docker`, UFW 22/80/443, carpetas de backups/certbot, cron diario de backup y emision opcional de SSL) | Manual por SSH, una sola vez por servidor |
+| `manage-db.sh` | Administracion de PostgreSQL en Docker (`deploy-migrate`, `migrate`, `seed`, `reset`, `repair`, `backup`) | CD (`deploy-migrate`) y manual en `~/emitesis` |
+| `backup-db.sh` | Respaldo comprimido (`pg_dump \| gzip`) con permisos `600` y rotacion a 30 dias | Cron diario (03:00 AM) o manual |
 
 ---
 
-## Despliegue normal (recomendado)
+## Orden para levantar un VPS Debian nuevo desde cero
 
-1. Haz `git push origin main`
-2. GitHub Actions: build → push imágenes GHCR → deploy SSH a la VPS
-3. El deploy ejecuta `ensure-migrations.sh` antes de reiniciar API/web
+1. **Preparar el servidor** (copiar `setup-vps.sh` al VPS y ejecutar por SSH con el usuario `admin`):
+   ```bash
+   chmod +x setup-vps.sh
+   ./setup-vps.sh --domain praxis-hub.net --email TU_EMAIL
+   ```
+   *(Si prefieres emitir el SSL despues, omite `--email` y corre el comando `docker run ... certbot` que imprime al final).*
 
-No hace falta SSH salvo emergencia.
+2. **Crear el archivo de secretos en el VPS** (`~/emitesis/.env`):
+   ```bash
+   umask 077
+   nano ~/emitesis/.env
+   chmod 600 ~/emitesis/.env
+   ```
+   Usa `.env.example` de la raiz como plantilla. Variables obligatorias: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`.
+   *(El workflow CD nunca sobrescribe este archivo; solo valida que este completo).*
+
+3. **Configurar acceso SSH en GitHub Secrets** (solo 3 secretos):
+   - `VPS_HOST`
+   - `VPS_USERNAME` (ej. `admin`)
+   - `VPS_SSH_KEY`
+
+4. **Lanzar el primer despliegue:**
+   - Ir a GitHub → **Actions** → **CD** → **Run workflow** (`deploy_all: true`).
+   - En adelante, cada `push` a `main` que pase **CI** disparara **CD** automaticamente.
+   - Todos los contenedores (`db`, `api`, `web`, `nginx`, `certbot`) arrancan con `restart: always`; `certbot` renueva cada 12h y `nginx` recarga cada 6h automaticamente.
 
 ---
 
-## Scripts en la VPS (`~/emitesis`)
-
-Tras cada deploy, GitHub copia estos archivos a `~/emitesis/`:
+## Operaciones manuales en el VPS (`~/emitesis`)
 
 ```bash
 cd ~/emitesis
 ./manage-db.sh help
 ```
 
-| Comando | Cuándo usarlo |
-|---------|----------------|
-| `./manage-db.sh migrate` | Solo aplicar migraciones nuevas (sin borrar datos) |
-| `./manage-db.sh seed` | Recargar datos demo (el seed purga tablas al inicio) |
-| `./manage-db.sh reset --force` | **Borrar todo** y volver a sembrar (destructivo) |
-| `./manage-db.sh repair` | Error **P3005** (tablas sin `_prisma_migrations`) |
-| `./ensure-migrations.sh` | Lo mismo que hace el CI antes del deploy |
-| `./backup-db.sh` | Respaldo manual antes de un reset |
+| Comando | Uso |
+| --- | --- |
+| `./manage-db.sh deploy-migrate` | Levanta `db`, aplica migraciones y repara `P3005` si aplica (usado por CD) |
+| `./manage-db.sh migrate` | Aplica migraciones pendientes sin borrar datos y reinicia la API |
+| `./manage-db.sh seed` | Ejecuta el seeder institucional y reinicia la API |
+| `./manage-db.sh reset --force` | Purga la BD, recrea tablas y ejecuta el seeder (destructivo) |
+| `./manage-db.sh repair` | Repara error Prisma `P3005` (schema sin `_prisma_migrations`) |
+| `./manage-db.sh backup` | Genera un respaldo manual en `~/emitesis/backups/` |
 
-### Ver estado
+## Diagnostico rapido
 
 ```bash
 docker ps
 docker logs emitesis-api-prod --tail 50
+docker logs emitesis-proxy-prod --tail 50
+docker logs emitesis-certbot-prod --tail 50
 docker inspect emitesis-api-prod --format '{{.State.Health.Status}}'
 ```
-
----
-
-## Errores frecuentes y solución
-
-### P3005 — "database schema is not empty"
-
-**Causa:** Se usó `prisma db push --force-reset` en lugar de `migrate reset`. Quedan tablas pero sin historial de migraciones.
-
-**Solución:** `./manage-db.sh repair` o `./manage-db.sh reset --force`
-
-**No usar** `db push` en producción.
-
----
-
-### API en bucle / `unhealthy`
-
-1. Ver logs: `docker logs emitesis-api-prod --tail 50`
-2. Si dice `Cannot find module dist/src/main.js` → la ruta correcta es **`dist/main.js`** (ver `docker-compose.prod.yml` y `Dockerfile`)
-3. Si el healthcheck falla → debe usar **Node**, no `wget` (Alpine no trae wget por defecto)
-
-```bash
-docker-compose -f docker-compose.prod.yml up -d --force-recreate api web nginx
-```
-
----
-
-### `Container is restarting` al ejecutar `manage-db.sh`
-
-La API está caída. Los scripts usan `docker compose run` como respaldo; si falla:
-
-```bash
-docker stop emitesis-api-prod
-./manage-db.sh repair
-```
-
----
-
-### Login: email con `ñ` no valida en el navegador
-
-Los emails del seed deben ser **ASCII** (ej. `cristhofer.parreno@adm.istpet.edu.ec`).  
-Contraseña demo: `password123`
-
----
-
-## Modelo de dominio (prácticas)
-
-- **Estudiante** y **tutor académico** no llevan `companyId` en `User`
-- El vínculo con la empresa es por **práctica** (`Internship`: `studentId` + `tutorId` + `companyId`)
-- Solo usuarios **EMPRESA** tienen `User.companyId`
-
----
-
-## Recrear todo desde cero en AWS (nuclear)
-
-```bash
-cd ~/emitesis
-./backup-db.sh                    # opcional
-docker-compose -f docker-compose.prod.yml down -v   # borra volúmenes DB + uploads
-docker-compose -f docker-compose.prod.yml pull api web
-./ensure-migrations.sh            # migrate + seed
-docker-compose -f docker-compose.prod.yml up -d
-```
-
----
-
-## Desarrollo local con Neon
-
-```bash
-cd api-emitesis
-npx prisma migrate deploy
-npx prisma db seed
-```
-
-Reset completo en Neon: `npx prisma migrate reset --force`

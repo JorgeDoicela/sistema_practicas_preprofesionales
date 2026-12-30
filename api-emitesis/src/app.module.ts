@@ -7,7 +7,6 @@ import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
-import { CompaniesModule } from './companies/companies.module';
 import { AgreementsModule } from './agreements/agreements.module';
 import { InternshipsModule } from './internships/internships.module';
 import { DocumentsModule } from './documents/documents.module';
@@ -52,7 +51,6 @@ import { APP_GUARD } from '@nestjs/core';
     PrismaModule,
     AuthModule,
     UsersModule,
-    CompaniesModule,
     AgreementsModule,
     InternshipsModule,
     DocumentsModule,

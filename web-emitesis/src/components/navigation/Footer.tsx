@@ -18,7 +18,6 @@ export function Footer() {
         "/estudiante",
         "/empresa",
         "/dashboard",
-        "/registrarse",
         "/reset-password",
         "/olvido-password"
     ];

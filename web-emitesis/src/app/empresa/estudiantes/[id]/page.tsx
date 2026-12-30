@@ -250,7 +250,7 @@ export default function EvaluarEstudiantePage() {
                     className="relative aspect-square rounded-2xl overflow-hidden border border-slate-100 group"
                   >
                      <img 
-                       src={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/uploads/${a.activityPhotoKey}`}
+                       src={`/uploads/${a.activityPhotoKey}`}
                        alt="Evidencia"
                        className="w-full h-full object-cover"
                      />

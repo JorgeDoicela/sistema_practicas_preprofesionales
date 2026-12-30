@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
     title: "Praxis Hub - Prácticas Preprofesionales",
     description: "Plataforma para la gestión integral de prácticas preprofesionales.",
@@ -29,13 +31,13 @@ export const metadata: Metadata = {
 import { Navbar } from "@/components/navigation/Navbar";
 import { Footer } from "@/components/navigation/Footer";
 import { PrivacyConsentWrapper } from "@/components/auth/PrivacyConsentWrapper";
-import { ReCaptchaProviderWrapper } from "@/components/providers/ReCaptchaProviderWrapper";
+import { ReCaptchaProviderWrapper } from "@/providers/ReCaptchaProviderWrapper";
 import { SocketProvider } from "@/providers/SocketProvider";
 import { ChatProvider } from "@/providers/ChatProvider";
 import ChatWidgetLoader from "@/components/chat/ChatWidgetLoader";
 import { Toaster } from "sonner";
 import { ThemeProvider } from "@/providers/ThemeProvider";
-import { ThemeScript } from "@/components/providers/ThemeScript";
+import { ThemeScript } from "@/providers/ThemeScript";
 import { LanguageProvider } from "@/providers/LanguageProvider";
 
 export default function RootLayout({
@@ -43,6 +45,8 @@ export default function RootLayout({
 }: Readonly<{
     children: React.ReactNode;
 }>) {
+    const recaptchaSiteKey = process.env["NEXT_PUBLIC_RECAPTCHA_SITE_KEY"] || "";
+
     return (
         <html lang="es" suppressHydrationWarning>
             <head>
@@ -55,7 +59,7 @@ export default function RootLayout({
                         <main className="min-h-screen">
                             <SocketProvider>
                                 <ChatProvider>
-                                    <ReCaptchaProviderWrapper>
+                                    <ReCaptchaProviderWrapper siteKey={recaptchaSiteKey}>
                                         <PrivacyConsentWrapper>
                                             {children}
                                         </PrivacyConsentWrapper>

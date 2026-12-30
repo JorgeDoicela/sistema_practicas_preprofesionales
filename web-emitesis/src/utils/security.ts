@@ -30,24 +30,3 @@ export function sanitizeFormText(input: string, maxLen = 4000): string {
   if (s.length <= maxLen) return s;
   return s.slice(0, maxLen);
 }
-
-/**
- * Heurística opcional en UI (p. ej. deshabilitar envío).
- * No sustituye la validación del servidor.
- */
-export const isSuspicious = (input: string): boolean => {
-  const sqlPatterns = [
-    /--/,
-    /\/\*/,
-    /\*\//,
-    /;\s*(select|insert|update|delete|drop|union|alter|exec)\b/i,
-    /\bunion\s+select\b/i,
-  ];
-  return sqlPatterns.some((pattern) => pattern.test(input));
-};
-
-/**
- * @deprecated Usa sanitizeEmailClient, sanitizePasswordClient o sanitizeFormText según el campo.
- * Se mantiene por compatibilidad: equivale a sanitizeFormText con límite alto.
- */
-export const sanitizeInput = (input: string): string => sanitizeFormText(input, 10_000);

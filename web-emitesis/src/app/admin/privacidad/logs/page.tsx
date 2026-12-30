@@ -40,10 +40,6 @@ export default function LopdpLogsPage() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
 
-  useEffect(() => {
-    fetchLogs();
-  }, []);
-
   const fetchLogs = async () => {
     try {
       const response = await privacyService.getLopdpLogs();
@@ -54,6 +50,10 @@ export default function LopdpLogsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    void fetchLogs();
+  }, []);
 
   const filteredLogs = logs.filter(log => 
     log.fullName.toLowerCase().includes(searchTerm.toLowerCase()) ||

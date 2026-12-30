@@ -239,9 +239,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           // Token eliminado -> Logout inmediato en esta pestaña
           handleLogout('sync');
         } else if (e.oldValue !== e.newValue) {
-          // Token cambió pero existe (refresco) -> No recargamos la página, 
-          // los interceptores de Axios usarán el nuevo valor automáticamente.
-          console.log("[Security] Token refreshed in another tab, synchronized silently.");
+          // Token cambió pero existe (refresco): los interceptores de Axios usarán el nuevo valor automáticamente.
         }
       }
       if (e.key === 'user' && !e.newValue) {

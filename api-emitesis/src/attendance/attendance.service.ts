@@ -173,7 +173,7 @@ export class AttendanceService {
     });
   }
 
-  /** RF-15: Subir foto de entrada/salida a Vercel Blob */
+  /** RF-15: Subir foto de entrada/salida al almacenamiento local */
   async uploadAttendancePhoto(file: MulterFile, studentId: string): Promise<{ url: string }> {
     const fileName = `attendance/photos/${studentId}/${Date.now()}-${file.originalname}`;
     const result = await this.storageService.upload(fileName, file.buffer, {

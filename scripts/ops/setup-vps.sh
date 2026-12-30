@@ -1,150 +1,119 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # =====================================================================
-#   EMITESIS CORE - APROVISIONAMIENTO Y SEGURIZACIÓN DE VPS
+# EmiTesis - Bootstrap de VPS Debian (Produccion AWS)
 # =====================================================================
-# Script de aprovisionamiento optimizado para servidores de producción.
-# Configura dependencias, Docker Engine, cortafuegos estricto UFW
-# y programa tareas automáticas de copias de seguridad de la base de datos.
+# Uso por SSH en un servidor Debian nuevo (con usuario que tenga sudo):
+#   ./setup-vps.sh
+#   ./setup-vps.sh --domain praxis-hub.net --email admin@praxis-hub.net
+#
+# Pasos que ejecuta:
+#   1. Actualiza Debian e instala utilidades base (curl, gnupg, ufw, cron).
+#   2. Instala Docker Engine + Docker Compose v2 y habilita arranque automatico.
+#   3. Agrega el usuario actual al grupo docker (sin sudo para futuros despliegues CD).
+#   4. Configura firewall UFW (solo puertos 22, 80, 443).
+#   5. Crea ~/emitesis/{backups,certbot/conf,certbot/www} y programa backup diario (03:00).
+#   6. (Opcional, si se pasa --email) Emite el certificado inicial Let's Encrypt en contenedor.
 
-set -e
+set -euo pipefail
 
-# Códigos de colores ANSI para una visualización premium en consola
-GREEN='\033[0;32m'
-RED='\033[0;31m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-PURPLE='\033[0;35m'
-NC='\033[0m' # Sin color
+readonly APP_DIR="${HOME}/emitesis"
+readonly BACKUP_DIR="${APP_DIR}/backups"
+readonly CERTBOT_CONF="${APP_DIR}/certbot/conf"
+readonly CERTBOT_WWW="${APP_DIR}/certbot/www"
 
-log_info() {
-    echo -e "${BLUE}[INFO]${NC} $1"
-}
+DOMAIN="praxis-hub.net"
+SSL_EMAIL=""
 
-log_success() {
-    echo -e "${GREEN}[✔]${NC} $1"
-}
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --domain) DOMAIN="$2"; shift 2 ;;
+        --email)  SSL_EMAIL="$2"; shift 2 ;;
+        *) echo "Argumento desconocido: $1" >&2; exit 1 ;;
+    esac
+done
 
-log_warning() {
-    echo -e "${YELLOW}[!]${NC} $1"
-}
+log_info()  { echo "[$(date '+%Y-%m-%d %H:%M:%S')] [INFO] $*"; }
+log_warn()  { echo "[$(date '+%Y-%m-%d %H:%M:%S')] [WARN] $*"; }
+log_error() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] [ERROR] $*" >&2; }
+die()       { log_error "$*"; exit 1; }
 
-log_error() {
-    echo -e "${RED}[✘]${NC} $1"
-}
+if [ "$(id -u)" -eq 0 ]; then
+    die "Ejecuta este script con el usuario de despliegue (ej. admin) con sudo, no como root."
+fi
 
-# Encabezado elegante
-echo -e "${PURPLE}=====================================================================${NC}"
-echo -e "${PURPLE}   EMITESIS CORE - DEPLOYMENT & SECURIZATION SYSTEM                  ${NC}"
-echo -e "${PURPLE}=====================================================================${NC}"
-
-# 1. Actualización del Sistema Operativo
-log_info "Fase 1/5: Actualizando repositorios del sistema operativo..."
+log_info "1/5 Actualizando paquetes de Debian..."
 sudo apt-get update -y
-sudo apt-get upgrade -y
-log_success "Sistema operativo actualizado con éxito."
+sudo DEBIAN_FRONTEND=noninteractive apt-get upgrade -y
+sudo apt-get install -y ca-certificates curl gnupg ufw cron
 
-# 2. Instalación de Docker y Docker Compose
-log_info "Fase 2/5: Verificando entorno e instalando Docker Engine y Docker Compose..."
-if ! command -v docker &> /dev/null; then
-    log_info "Docker no detectado. Instalando dependencias previas..."
-    sudo apt-get install -y apt-transport-https ca-certificates curl software-properties-common
-    
-    log_info "Configurando el repositorio oficial de Docker..."
-    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-    
+log_info "2/5 Instalando Docker Engine y Docker Compose v2 (Debian)..."
+if ! command -v docker >/dev/null 2>&1; then
+    sudo install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/debian/gpg | sudo gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg
+    sudo chmod a+r /etc/apt/keyrings/docker.gpg
+
+    echo \
+        "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian \
+        $(. /etc/os-release && echo "${VERSION_CODENAME}") stable" \
+        | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+
     sudo apt-get update -y
-    log_info "Instalando paquetes de Docker Engine..."
-    sudo apt-get install -y docker-ce docker-ce-cli containerd.io
-    log_success "Docker Engine instalado correctamente."
+    sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 else
-    log_success "Docker Engine ya se encuentra instalado."
+    log_info "Docker ya instalado."
+    if ! sudo docker compose version >/dev/null 2>&1; then
+        sudo apt-get install -y docker-compose-plugin
+    fi
 fi
 
-# Instalación de plugin moderno de Docker Compose si no existe
-if ! docker compose version &> /dev/null; then
-    log_info "Docker Compose v2 no detectado. Instalando plugin de Docker Compose..."
-    sudo apt-get install -y docker-compose-plugin
-    log_success "Docker Compose Plugin v2 instalado correctamente."
-else
-    log_success "Docker Compose v2 ya está disponible en el sistema."
+sudo systemctl enable --now docker
+sudo systemctl enable --now cron
+
+log_info "3/5 Configurando permisos de usuario '${USER}' en grupo docker..."
+if ! id -nG "$USER" | grep -qw docker; then
+    sudo usermod -aG docker "$USER"
+    log_info "Usuario '${USER}' agregado al grupo docker (activo automaticamente en la proxima sesion SSH)."
 fi
 
-# Habilitar e iniciar servicio de Docker
-log_info "Asegurando servicio de Docker en arranque automático..."
-sudo systemctl enable docker
-sudo systemctl start docker
-log_success "Servicio Docker activo y habilitado en el arranque."
-
-# 3. Configuración del Firewall (Seguridad Estricta de Nivel Industrial)
-# Se cierran los puertos internos de la app (3005 y 5000) al exterior de forma estricta.
-# Todo el enrutamiento se maneja internamente en la VPS a través de Nginx en puerto 80 (HTTP).
-log_info "Fase 3/5: Aplicando reglas estrictas de cortafuegos UFW..."
-sudo apt-get install -y ufw
-
-log_info "Restableciendo valores por defecto del Firewall (Denegar Entrada, Permitir Salida)..."
+log_info "4/5 Configurando firewall UFW (puertos 22, 80, 443)..."
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
-
-log_info "Permitiendo acceso a los puertos estrictamente esenciales..."
-sudo ufw allow 22/tcp      # SSH (Para pipelines de CI/CD y administración segura)
-sudo ufw allow 80/tcp      # HTTP (Proxy Nginx - Utilizado por Cloudflare SSL)
-sudo ufw allow 443/tcp     # HTTPS (Preparado para conexiones TLS directas futuras)
-
-# Asegurar el bloqueo explícito de puertos de desarrollo/internos que solían estar abiertos
-log_warning "Cerrando puertos internos expuestos anteriormente de forma directa al público..."
-sudo ufw delete allow 3005/tcp &> /dev/null || true  # Frontend
-sudo ufw delete allow 5000/tcp &> /dev/null || true  # API
-sudo ufw delete allow 5432/tcp &> /dev/null || true  # Base de Datos PostgreSQL
-
-log_info "Activando Firewall..."
+sudo ufw allow 22/tcp comment "SSH"
+sudo ufw allow 80/tcp comment "HTTP / ACME Let's Encrypt"
+sudo ufw allow 443/tcp comment "HTTPS Nginx"
+sudo ufw delete allow 3005/tcp >/dev/null 2>&1 || true
+sudo ufw delete allow 5000/tcp >/dev/null 2>&1 || true
+sudo ufw delete allow 5432/tcp >/dev/null 2>&1 || true
 sudo ufw --force enable
-sudo ufw status verbose
-log_success "Firewall configurado con éxito. Puertos abiertos externamente: 22, 80 y 443."
 
-# 4. Creación de Directorios y Configuración de Rutas
-log_info "Fase 4/5: Configurando estructura de directorios y scripts operativos..."
-mkdir -p "$HOME/emitesis/backups"
+log_info "5/5 Creando directorios y programando backup diario (03:00 AM)..."
+mkdir -p "$BACKUP_DIR" "$CERTBOT_CONF" "$CERTBOT_WWW"
 
-# Copiar scripts operativos al directorio definitivo de la aplicación
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CRON_JOB="0 3 * * * ${APP_DIR}/backup-db.sh >> ${BACKUP_DIR}/backup_cron.log 2>&1"
+(crontab -l 2>/dev/null | grep -v "backup-db.sh" || true; echo "$CRON_JOB") | crontab -
 
-if [ -f "backup-db.sh" ]; then
-    cp backup-db.sh "$HOME/emitesis/backup-db.sh"
-    chmod +x "$HOME/emitesis/backup-db.sh"
-    log_success "Script de respaldos copiado a ~/emitesis/backup-db.sh"
-elif [ -f "$SCRIPT_DIR/backup-db.sh" ]; then
-    cp "$SCRIPT_DIR/backup-db.sh" "$HOME/emitesis/backup-db.sh"
-    chmod +x "$HOME/emitesis/backup-db.sh"
-    log_success "Script de respaldos copiado a ~/emitesis/backup-db.sh"
-else
-    log_warning "No se encontró el script 'backup-db.sh' en el directorio actual ni en $SCRIPT_DIR. Asegúrese de transferirlo."
+if [ -n "$SSL_EMAIL" ]; then
+    log_info "Emitiendo certificado inicial Let's Encrypt para ${DOMAIN} y www.${DOMAIN}..."
+    sudo docker run --rm -p 80:80 \
+        -v "${CERTBOT_CONF}:/etc/letsencrypt" \
+        certbot/certbot certonly --standalone \
+        -d "$DOMAIN" -d "www.${DOMAIN}" \
+        --agree-tos -m "$SSL_EMAIL" --non-interactive
 fi
 
-if [ -f "manage-db.sh" ]; then
-    cp manage-db.sh "$HOME/emitesis/manage-db.sh"
-    chmod +x "$HOME/emitesis/manage-db.sh"
-    log_success "Script gestor de base de datos copiado a ~/emitesis/manage-db.sh"
-elif [ -f "$SCRIPT_DIR/manage-db.sh" ]; then
-    cp "$SCRIPT_DIR/manage-db.sh" "$HOME/emitesis/manage-db.sh"
-    chmod +x "$HOME/emitesis/manage-db.sh"
-    log_success "Script gestor de base de datos copiado a ~/emitesis/manage-db.sh"
-else
-    log_warning "No se encontró el script 'manage-db.sh' en el directorio actual ni en $SCRIPT_DIR. Asegúrese de transferirlo."
-fi
+log_info "Bootstrap Debian completado."
+cat <<EOF
 
-# 5. Automatización de Copias de Seguridad (Cron Job Diario)
-log_info "Fase 5/5: Registrando tarea cron diaria para respaldos automáticos..."
-CRON_JOB="0 3 * * * $HOME/emitesis/backup-db.sh >> $HOME/emitesis/backups/backup_cron.log 2>&1"
-
-# Asegurar no duplicar la entrada en el crontab del usuario
-(crontab -l 2>/dev/null | grep -v "backup-db.sh"; echo "$CRON_JOB") | crontab -
-log_success "Tarea programada registrada con éxito en crontab (Diario a las 03:00 AM)."
-
-echo -e "${PURPLE}=====================================================================${NC}"
-log_success "APROVISIONAMIENTO DE VPS EMITESIS COMPLETADO CON ÉXITO"
-echo -e "   - Entorno Docker Docker Compose activo."
-echo -e "   - Firewall estrictamente blindado (Solo 22, 80, 443 expuestos)."
-echo -e "   - Nodos internos 3005 y 5000 aislados para mayor seguridad."
-echo -e "   - Copia de seguridad diaria activa a las 03:00 AM."
-echo -e "${PURPLE}=====================================================================${NC}"
+Orden de pasos restantes para dejar produccion activa:
+  1. Si no pasaste --email, emite el certificado inicial:
+     sudo docker run --rm -p 80:80 \\
+       -v "${CERTBOT_CONF}:/etc/letsencrypt" \\
+       certbot/certbot certonly --standalone \\
+       -d ${DOMAIN} -d www.${DOMAIN} \\
+       --agree-tos -m TU_EMAIL --non-interactive
+  2. Crea ${APP_DIR}/.env con tus secretos reales (usa .env.example como plantilla) y protegelo:
+     chmod 600 ${APP_DIR}/.env
+  3. Verifica en GitHub Secrets los 3 datos de acceso SSH:
+     VPS_HOST, VPS_USERNAME, VPS_SSH_KEY
+  4. Ejecuta Actions -> CD -> Run workflow (deploy_all=true).
+EOF

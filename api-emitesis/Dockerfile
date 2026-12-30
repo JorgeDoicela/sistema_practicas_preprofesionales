@@ -1,21 +1,16 @@
 # =============================================================================
 # Imagen Docker API — usada en GHCR y desplegada en AWS VPS
 # =============================================================================
-# Build: GitHub Actions (build-api) → ghcr.io/.../sistema_practicas_preprofesionales-api
-#
-# Arranque producción:
-#   ENTRYPOINT → docker-entrypoint.sh (migrate deploy + seed opcional)
-#   CMD        → node dist/main.js
-#
-# ⚠️  nest build genera dist/main.js (NO dist/src/main.js).
-#     Si cambias la salida del compilador, actualiza también:
-#       - package.json "start:prod"
-#       - docker-compose.prod.yml command
+# Arranque produccion:
+#   ENTRYPOINT -> docker-entrypoint.sh (migrate deploy + seed opcional)
+#   CMD        -> node dist/main.js
 # =============================================================================
 
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
+
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 
 RUN apk add --no-cache openssl wget
 
@@ -29,11 +24,23 @@ COPY . .
 RUN npx prisma generate
 RUN npm run build
 
-FROM node:20-alpine
+FROM node:22-alpine
 
 WORKDIR /app
 
-RUN apk add --no-cache openssl wget postgresql-client
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+
+RUN apk add --no-cache \
+    openssl \
+    wget \
+    postgresql-client \
+    chromium \
+    nss \
+    freetype \
+    harfbuzz \
+    ca-certificates \
+    ttf-freefont
 
 COPY --from=builder /app/package*.json ./
 COPY --from=builder /app/node_modules ./node_modules

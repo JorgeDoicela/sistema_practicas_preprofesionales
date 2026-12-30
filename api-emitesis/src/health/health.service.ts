@@ -18,7 +18,7 @@ export class HealthService {
       services: {
         database: { status: 'down', message: '', latencyMs: 0 },
         ai: { status: 'down', message: '' },
-        storage: { status: 'ok', message: 'Vercel Blob / Local' },
+        storage: { status: 'ok', message: 'Local Storage (uploads)' },
         smtp: { status: 'down', message: '' },
       },
       system: {

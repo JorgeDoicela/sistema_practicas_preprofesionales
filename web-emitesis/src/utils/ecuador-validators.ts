@@ -66,16 +66,3 @@ export const validateRUC = (ruc: string): boolean => {
 
   return false;
 };
-
-export const isInstitutionalEmail = (email: string): boolean => {
-  return email.toLowerCase().endsWith('@istpet.edu.ec');
-};
-
-export const validateEcuadorianPhone = (phone: string): boolean => {
-  // Celular: 09XXXXXXXX (10 dígitos)
-  // Convencional: 02XXXXXXX (9 dígitos)
-  const cleanPhone = phone.replace(/\D/g, '');
-  if (cleanPhone.startsWith('09')) return cleanPhone.length === 10;
-  if (cleanPhone.startsWith('0') && !cleanPhone.startsWith('09')) return cleanPhone.length === 9;
-  return false;
-};

@@ -1,33 +1,19 @@
 import type { NextConfig } from "next";
-import path from "path";
 
-const nextConfig: any = {
-  eslint: {
-    // Desactivar comprobación de ESLint durante la compilación para evitar bloqueos por warnings
-    ignoreDuringBuilds: true,
-  },
-  typescript: {
-    // Desactivar errores de tipado de TS durante compilación para acelerar despliegue
-    ignoreBuildErrors: true,
-  },
-  // Desactivado hasta resolver hydration mismatch con styled-jsx (Next.js dependency)
-  // reactCompiler: true,
-  images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'api.dicebear.com',
-        port: '',
-        pathname: '/**',
-      },
-    ],
-  },
+const apiOrigin = process.env.INTERNAL_API_URL
+  || (process.env.NEXT_PUBLIC_API_URL?.startsWith("http")
+    ? process.env.NEXT_PUBLIC_API_URL.replace(/\/api\/?$/, "")
+    : process.env.NODE_ENV === "production"
+      ? "http://api:5000"
+      : "http://127.0.0.1:5000");
+
+const nextConfig: NextConfig = {
   turbopack: {
     resolveAlias: {
       canvas: "events",
     },
   },
-  webpack: (config: any, { isServer }: any) => {
+  webpack: (config, { isServer }) => {
     const webpack = require("webpack");
 
     config.plugins = config.plugins || [];
@@ -50,11 +36,20 @@ const nextConfig: any = {
     }
     return config;
   },
+  async redirects() {
+    return [
+      { source: '/admin/dashboard', destination: '/dashboard', permanent: false },
+      { source: '/coordinador/dashboard', destination: '/dashboard', permanent: false },
+      { source: '/estudiante/dashboard', destination: '/dashboard', permanent: false },
+      { source: '/tutor/dashboard', destination: '/tutor-academico/dashboard', permanent: false },
+      { source: '/tutor-empresarial/dashboard', destination: '/empresa/dashboard', permanent: false },
+    ];
+  },
   async rewrites() {
     return [
       {
         source: '/uploads/:path*',
-        destination: `${process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://127.0.0.1:5000'}/uploads/:path*`,
+        destination: `${apiOrigin}/uploads/:path*`,
       },
     ];
   },

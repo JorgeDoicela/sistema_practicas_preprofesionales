@@ -29,7 +29,7 @@ import { internshipsService } from "@/services/internships.service";
 import { documentsService } from "@/services/documents.service";
 import { ROLES, normalizeApiRoleToAppRole } from "@/constants/roles";
 import { TwoFactorModal } from "@/components/auth/TwoFactorModal";
-import { DoubleConfirmationModal } from "@/components/shared/DoubleConfirmationModal";
+import { DoubleConfirmModal } from "@/components/ui/DoubleConfirmModal";
 import { api } from "@/services/auth.service";
 import { Trash2, Sparkles, Wand2 } from "lucide-react";
 import { aiService } from "@/services/ai.service";
@@ -97,11 +97,7 @@ function DocumentosContent() {
   const [aiFeedback, setAiFeedback] = useState<{ isValid: boolean, feedback: string } | null>(null);
   const pendingActionRef = useRef<((code: string) => Promise<void>) | null>(null);
 
-  useEffect(() => {
-    loadInternships();
-  }, []);
-
-  const loadInternships = async () => {
+  async function loadInternships() {
     try {
       const userStr = localStorage.getItem("user");
       const token = localStorage.getItem("token");
@@ -141,7 +137,11 @@ function DocumentosContent() {
     } finally {
       setLoading(false);
     }
-  };
+  }
+
+  useEffect(() => {
+    void loadInternships();
+  }, []);
 
   const handleDownloadTemplate = async (doc: any) => {
     setDownloadingId(doc.id);
@@ -768,7 +768,7 @@ function DocumentosContent() {
           : t.documents.modal2fa.descDefault
         }
       />
-      <DoubleConfirmationModal 
+      <DoubleConfirmModal
         isOpen={isConfirmModalOpen}
         onClose={() => {
             setIsConfirmModalOpen(false);

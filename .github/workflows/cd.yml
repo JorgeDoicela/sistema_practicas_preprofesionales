@@ -1,0 +1,316 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: [ "CI" ]
+    types: [ completed ]
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      deploy_all:
+        description: "Desplegar todos los servicios (api, web, nginx, certbot)"
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    name: Detect deployment scope
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    outputs:
+      api: ${{ steps.scope.outputs.api }}
+      web: ${{ steps.scope.outputs.web }}
+      infra: ${{ steps.scope.outputs.infra }}
+      sha: ${{ steps.scope.outputs.sha }}
+    steps:
+      - name: Checkout target commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 2
+
+      - name: Compute changed components
+        id: scope
+        run: |
+          TARGET_SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
+          echo "sha=${TARGET_SHA}" >> "$GITHUB_OUTPUT"
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.deploy_all }}" = "true" ]; then
+            echo "api=true" >> "$GITHUB_OUTPUT"
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            echo "infra=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            CHANGED="$(git diff --name-only HEAD~1 HEAD)"
+          else
+            CHANGED="api-emitesis/ web-emitesis/ docker-compose.prod.yml"
+          fi
+
+          API_CHANGED=false
+          WEB_CHANGED=false
+          INFRA_CHANGED=false
+
+          if echo "$CHANGED" | grep -qE '^(api-emitesis/|package-lock\.json$)'; then
+            API_CHANGED=true
+          fi
+          if echo "$CHANGED" | grep -qE '^(web-emitesis/|package-lock\.json$)'; then
+            WEB_CHANGED=true
+          fi
+          if echo "$CHANGED" | grep -qE '^(docker-compose\.prod\.yml|nginx\.conf|scripts/ops/)'; then
+            INFRA_CHANGED=true
+          fi
+
+          echo "api=${API_CHANGED}" >> "$GITHUB_OUTPUT"
+          echo "web=${WEB_CHANGED}" >> "$GITHUB_OUTPUT"
+          echo "infra=${INFRA_CHANGED}" >> "$GITHUB_OUTPUT"
+
+  build-api:
+    name: Build & Push API image
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.changes.outputs.sha }}
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Extract metadata for Docker (Backend)
+        id: meta-backend
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}-api
+          tags: |
+            type=raw,value=latest
+            type=sha,format=long
+
+      - name: Build and push Backend image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./api-emitesis
+          push: true
+          tags: ${{ steps.meta-backend.outputs.tags }}
+          labels: ${{ steps.meta-backend.outputs.labels }}
+          provenance: false
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+  build-web:
+    name: Build & Push Web image
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.changes.outputs.sha }}
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Extract metadata for Docker (Frontend)
+        id: meta-frontend
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}-web
+          tags: |
+            type=raw,value=latest
+            type=sha,format=long
+
+      - name: Build and push Frontend image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./web-emitesis
+          push: true
+          tags: ${{ steps.meta-frontend.outputs.tags }}
+          labels: ${{ steps.meta-frontend.outputs.labels }}
+          provenance: false
+          build-args: |
+            NEXT_PUBLIC_API_URL=/api
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+  deploy:
+    name: Deploy to AWS VPS (Debian)
+    runs-on: ubuntu-latest
+    needs: [changes, build-api, build-web]
+    if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      (needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.infra == 'true') &&
+      (needs.build-api.result == 'success' || needs.build-api.result == 'skipped') &&
+      (needs.build-web.result == 'success' || needs.build-web.result == 'skipped')
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.changes.outputs.sha }}
+
+      - name: Copy compose, nginx and ops scripts to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: 22
+          source: "docker-compose.prod.yml,nginx.conf,.env.example,scripts/ops/backup-db.sh,scripts/ops/manage-db.sh"
+          target: "~/emitesis"
+
+      - name: Execute remote deployment commands via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DEPLOY_API: ${{ needs.changes.outputs.api }}
+          DEPLOY_WEB: ${{ needs.changes.outputs.web }}
+          DEPLOY_INFRA: ${{ needs.changes.outputs.infra }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: 22
+          envs: GITHUB_TOKEN,GITHUB_ACTOR,GITHUB_REPOSITORY,DEPLOY_API,DEPLOY_WEB,DEPLOY_INFRA
+          script: |
+            set -euo pipefail
+
+            GITHUB_REPOSITORY="$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+            export GITHUB_REPOSITORY
+
+            echo "=== Despliegue selectivo ==="
+            echo "API:   $DEPLOY_API"
+            echo "Web:   $DEPLOY_WEB"
+            echo "Infra: $DEPLOY_INFRA"
+
+            mkdir -p ~/emitesis/backups ~/emitesis/certbot/conf ~/emitesis/certbot/www
+            cd ~/emitesis
+
+            if [ ! -f .env ]; then
+              echo "[ERROR] No existe ~/emitesis/.env en el VPS."
+              echo "Crea ~/emitesis/.env usando .env.example como plantilla (chmod 600 .env) y vuelve a ejecutar CD."
+              exit 1
+            fi
+
+            chmod 600 .env
+
+            # Actualizar unicamente GITHUB_REPOSITORY en .env (no es secreto; requerido por docker-compose.prod.yml)
+            sed -i '/^GITHUB_REPOSITORY=/d' .env
+            echo "GITHUB_REPOSITORY=${GITHUB_REPOSITORY}" >> .env
+
+            # Validar que existan todas las variables obligatorias en ~/emitesis/.env (fail-fast)
+            set -a
+            source .env
+            set +a
+
+            MISSING=0
+            for var in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB DATABASE_URL DIRECT_URL JWT_SECRET; do
+              if [ -z "${!var:-}" ]; then
+                echo "[ERROR] Falta la variable obligatoria '${var}' en ~/emitesis/.env"
+                MISSING=1
+              fi
+            done
+            [ "$MISSING" -eq 0 ] || exit 1
+
+            # Validar consistencia entre POSTGRES_* y DATABASE_URL
+            DB_URL_CLEAN="${DATABASE_URL%%\?*}"
+            DB_URL_NO_PROTO="${DB_URL_CLEAN#*://}"
+            DB_URL_AUTH="${DB_URL_NO_PROTO%%@*}"
+            DB_URL_HOST_DB="${DB_URL_NO_PROTO#*@}"
+            DB_URL_USER="${DB_URL_AUTH%%:*}"
+            DB_URL_PASS="${DB_URL_AUTH#*:}"
+            DB_URL_DB="${DB_URL_HOST_DB#*/}"
+
+            if [ "$POSTGRES_USER" != "$DB_URL_USER" ] || [ "$POSTGRES_PASSWORD" != "$DB_URL_PASS" ] || [ "$POSTGRES_DB" != "$DB_URL_DB" ]; then
+              echo "[ERROR] Inconsistencia entre POSTGRES_USER/PASSWORD/DB y DATABASE_URL en ~/emitesis/.env"
+              exit 1
+            fi
+
+            if [ -d scripts/ops ]; then
+              mv scripts/ops/backup-db.sh .
+              mv scripts/ops/manage-db.sh .
+              rm -rf scripts
+            fi
+
+            sed -i 's/\r$//' backup-db.sh manage-db.sh
+            chmod 750 backup-db.sh manage-db.sh
+
+            echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+            DEPLOY_SERVICES=""
+
+            if [ "$DEPLOY_API" = "true" ]; then
+              echo "Descargando imagen API..."
+              docker compose -f docker-compose.prod.yml pull api
+              DEPLOY_SERVICES="$DEPLOY_SERVICES api"
+            fi
+
+            if [ "$DEPLOY_WEB" = "true" ]; then
+              echo "Descargando imagen Web..."
+              docker compose -f docker-compose.prod.yml pull web
+              DEPLOY_SERVICES="$DEPLOY_SERVICES web"
+            fi
+
+            if [ "$DEPLOY_API" = "true" ] || [ "$DEPLOY_WEB" = "true" ]; then
+              if [ "$DEPLOY_API" != "true" ]; then
+                docker compose -f docker-compose.prod.yml pull api
+              fi
+              echo "Aplicando migraciones de Prisma..."
+              ./manage-db.sh deploy-migrate
+            fi
+
+            if [ "$DEPLOY_INFRA" = "true" ]; then
+              echo "Actualizando infraestructura (nginx y certbot)..."
+              docker compose -f docker-compose.prod.yml pull nginx certbot
+              DEPLOY_SERVICES="$DEPLOY_SERVICES nginx certbot"
+            fi
+
+            if [ -z "$DEPLOY_SERVICES" ]; then
+              echo "No hay servicios que actualizar."
+              exit 0
+            fi
+
+            echo "Iniciando servicios:${DEPLOY_SERVICES}"
+            if ! docker compose -f docker-compose.prod.yml up -d --remove-orphans $DEPLOY_SERVICES; then
+              echo "=== ERROR AL INICIAR CONTENEDORES ==="
+              docker ps -a || true
+              docker logs --tail 100 emitesis-db-prod || true
+              docker logs --tail 100 emitesis-api-prod || true
+              docker logs --tail 100 emitesis-web-prod || true
+              docker logs --tail 100 emitesis-proxy-prod || true
+              exit 1
+            fi
+
+            docker image prune -f

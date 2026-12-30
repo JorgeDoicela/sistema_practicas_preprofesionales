@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { promises as fs } from 'fs';
 import * as path from 'path';
@@ -10,6 +10,7 @@ export interface StorageUploadResult {
 
 @Injectable()
 export class StorageService {
+  private readonly logger = new Logger(StorageService.name);
   private readonly uploadDir: string;
   private readonly publicBaseUrl: string;
 
@@ -28,20 +29,24 @@ export class StorageService {
     }
   }
 
-  async upload(filePath: string, data: string | Buffer, _options?: { contentType?: string }): Promise<StorageUploadResult> {
-    const fullPath = path.resolve(this.uploadDir, filePath);
+  private resolveSafePath(relativePath: string): string {
     const baseResolved = path.resolve(this.uploadDir);
-
-    if (!fullPath.startsWith(baseResolved)) {
+    const fullPath = path.resolve(this.uploadDir, relativePath);
+    if (!fullPath.startsWith(baseResolved + path.sep) && fullPath !== baseResolved) {
       throw new Error('Intento de Path Traversal detectado y bloqueado');
     }
+    return fullPath;
+  }
+
+  async upload(filePath: string, data: string | Buffer, _options?: { contentType?: string }): Promise<StorageUploadResult> {
+    const fullPath = this.resolveSafePath(filePath);
 
     await this.ensureDir(path.dirname(fullPath));
 
     const buffer = typeof data === 'string' ? Buffer.from(data) : data;
     await fs.writeFile(fullPath, buffer);
 
-    console.log(`[StorageService] Archivo guardado localmente: uploads/${filePath}`);
+    this.logger.log(`Archivo guardado localmente: uploads/${filePath}`);
     return {
       url: `${this.publicBaseUrl}/uploads/${filePath.replace(/\\/g, '/')}`,
       pathname: filePath,
@@ -56,21 +61,21 @@ export class StorageService {
       if (uploadsIndex !== -1) {
         relativePath = urlOrPath.substring(uploadsIndex + '/uploads/'.length);
       } else {
-        console.warn(`[StorageService] No se pudo determinar la ruta local de: ${urlOrPath}`);
+        this.logger.warn(`No se pudo determinar la ruta local de: ${urlOrPath}`);
         return;
       }
     } else {
       relativePath = urlOrPath;
     }
 
-    const fullPath = path.join(this.uploadDir, relativePath);
+    const fullPath = this.resolveSafePath(relativePath);
     try {
       await fs.unlink(fullPath);
-      console.log(`[StorageService] Archivo eliminado: uploads/${relativePath}`);
+      this.logger.log(`Archivo eliminado: uploads/${relativePath}`);
     } catch (err: unknown) {
       const code = (err as NodeJS.ErrnoException).code;
       if (code !== 'ENOENT') {
-        console.error(`[StorageService] Error al eliminar ${relativePath}:`, (err as Error).message);
+        this.logger.error(`Error al eliminar ${relativePath}: ${(err as Error).message}`);
       }
     }
   }

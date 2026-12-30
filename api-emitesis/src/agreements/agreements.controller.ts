@@ -22,13 +22,7 @@ import { RolesGuard } from '../auth/strategies/roles.guard';
 import { Roles } from '../auth/strategies/roles.decorator';
 import { Role } from '@prisma/client';
 import { ApiTags } from '@nestjs/swagger';
- 
-interface MulterFile {
-  filename: string;
-  originalname: string;
-  mimetype: string;
-  size: number;
-}
+import type { MulterFile } from '../shared/interfaces/multer-file.interface';
 
 
 @ApiTags('Agreements')
@@ -57,7 +51,7 @@ export class AgreementsController {
       }),
       fileFilter: (req, file: MulterFile, cb: (error: Error | null, acceptFile: boolean) => void) => {
         // Regla de Negocio: Solo se aceptan archivos en formato PDF
-        if (!file.originalname.match(/\.(pdf)$/)) {
+        if (!file.originalname.match(/\.(pdf)$/i)) {
           return cb(new BadRequestException('Solo se permiten archivos PDF'), false);
         }
         cb(null, true);

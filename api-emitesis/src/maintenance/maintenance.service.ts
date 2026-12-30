@@ -168,25 +168,27 @@ export class MaintenanceService {
           errorMsg += data.toString();
         });
 
-        pgDump.on('error', (err) => {
-          this.logger.error(`Error al ejecutar pg_dump: ${err.message}`);
-          reject(err);
-        });
-
-        writeStream.on('finish', () => {
+        const pgDumpDone = new Promise<void>((res, rej) => {
+          pgDump.on('error', (err) => {
+            this.logger.error(`Error al ejecutar pg_dump: ${err.message}`);
+            rej(err);
+          });
           pgDump.on('close', (code) => {
             if (code !== 0) {
               this.logger.error(`pg_dump falló con código ${code}: ${errorMsg}`);
-              reject(new Error(errorMsg || `pg_dump exit code ${code}`));
+              rej(new Error(errorMsg || `pg_dump exit code ${code}`));
             } else {
-              resolve();
+              res();
             }
           });
         });
 
-        writeStream.on('error', (err) => {
-          reject(err);
+        const writeDone = new Promise<void>((res, rej) => {
+          writeStream.on('finish', () => res());
+          writeStream.on('error', (err) => rej(err));
         });
+
+        Promise.all([pgDumpDone, writeDone]).then(() => resolve()).catch(reject);
       });
 
       this.logger.log(`Copia de seguridad guardada en: ${filePath}`);

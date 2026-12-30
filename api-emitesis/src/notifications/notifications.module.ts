@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EmailService } from './email.service';
 import { NotificationsTask } from './notifications.task';
 import { NotificationsService } from './notifications.service';
@@ -10,7 +9,6 @@ import { NotificationsGateway } from './notifications.gateway';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     PrismaModule
   ],
   providers: [EmailService, NotificationsTask, NotificationsService, NotificationsGateway],

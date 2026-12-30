@@ -10,7 +10,7 @@
 #
 # NOTAS:
 # - Usar migrate deploy / migrate reset, NUNCA db push en producción (causa P3005).
-# - En AWS, SKIP_PRISMA_SEED=true por defecto; seed con manage-db.sh o ensure-migrations.
+# - En AWS, SKIP_PRISMA_SEED=true por defecto; seed manual con ./manage-db.sh seed.
 # - Si migrate deploy falla con P3005, ejecutar en VPS: ./manage-db.sh repair
 # - La app arranca en dist/main.js (ver Dockerfile CMD y docker-compose.prod.yml)
 # =====================================================================

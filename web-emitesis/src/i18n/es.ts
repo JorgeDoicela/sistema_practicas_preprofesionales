@@ -2257,7 +2257,7 @@ export const es = {
     },
     sidebar: {
       transferTitle: "Transferencia Internacional",
-      transferDesc: "Sus datos pueden almacenarse en centros de datos ubicados fuera de Ecuador (AWS/Vercel). Estos proveedores cumplen con estándares internacionales de seguridad aprobados por la DINARP.",
+      transferDesc: "Sus datos pueden almacenarse en centros de datos ubicados fuera de Ecuador (AWS). Estos proveedores cumplen con estándares internacionales de seguridad aprobados por la DINARP.",
       protectedInfra: "Infraestructura Protegida",
       doubts: "¿Tiene dudas?",
       dpoDesc: "Si desea contactar directamente con nuestro Delegado de Protección de Datos (DPO), escriba a:",
