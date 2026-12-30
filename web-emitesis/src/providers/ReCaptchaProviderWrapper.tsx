@@ -1,7 +1,30 @@
 'use client';
 
-import React from 'react';
-import { GoogleReCaptchaProvider } from 'react-google-recaptcha-v3';
+import React, { createContext, useContext } from 'react';
+import { GoogleReCaptchaProvider, useGoogleReCaptcha } from 'react-google-recaptcha-v3';
+
+interface SafeRecaptchaContextValue {
+  executeRecaptcha?: (action?: string) => Promise<string>;
+  isEnabled: boolean;
+}
+
+const SafeRecaptchaContext = createContext<SafeRecaptchaContextValue>({
+  executeRecaptcha: undefined,
+  isEnabled: false,
+});
+
+export function useSafeRecaptcha(): SafeRecaptchaContextValue {
+  return useContext(SafeRecaptchaContext);
+}
+
+function ActiveRecaptchaBridge({ children }: { children: React.ReactNode }) {
+  const { executeRecaptcha } = useGoogleReCaptcha();
+  return (
+    <SafeRecaptchaContext.Provider value={{ executeRecaptcha, isEnabled: true }}>
+      {children}
+    </SafeRecaptchaContext.Provider>
+  );
+}
 
 interface ReCaptchaProviderWrapperProps {
   children: React.ReactNode;
@@ -10,7 +33,11 @@ interface ReCaptchaProviderWrapperProps {
 
 export function ReCaptchaProviderWrapper({ children, siteKey }: ReCaptchaProviderWrapperProps) {
   if (!siteKey) {
-    return <>{children}</>;
+    return (
+      <SafeRecaptchaContext.Provider value={{ executeRecaptcha: undefined, isEnabled: false }}>
+        {children}
+      </SafeRecaptchaContext.Provider>
+    );
   }
 
   return (
@@ -24,7 +51,7 @@ export function ReCaptchaProviderWrapper({ children, siteKey }: ReCaptchaProvide
         nonce: undefined,
       }}
     >
-      {children}
+      <ActiveRecaptchaBridge>{children}</ActiveRecaptchaBridge>
     </GoogleReCaptchaProvider>
   );
 }

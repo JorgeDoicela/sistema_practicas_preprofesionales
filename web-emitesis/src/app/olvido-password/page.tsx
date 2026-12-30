@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
-import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
+import { useSafeRecaptcha } from '@/providers/ReCaptchaProviderWrapper';
 import { authService } from '@/services/auth.service';
 import { sanitizeEmailClient } from '@/utils/security';
 import { BRAND_LOGO_SRC } from '@/lib/brand';
@@ -16,7 +16,7 @@ export default function ForgotPasswordPage() {
     const [email, setEmail] = useState('');
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-    const { executeRecaptcha } = useGoogleReCaptcha();
+    const { executeRecaptcha } = useSafeRecaptcha();
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();

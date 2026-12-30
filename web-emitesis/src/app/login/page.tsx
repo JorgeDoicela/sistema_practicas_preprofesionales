@@ -9,7 +9,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { Lock, Mail, Eye, EyeOff, AlertTriangle, MapPin, Brain, Fingerprint } from "lucide-react";
 import { authService, notifyTokenUpdated } from "@/services/auth.service";
-import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
+import { useSafeRecaptcha } from "@/providers/ReCaptchaProviderWrapper";
 import { sanitizeEmailClient, sanitizePasswordClient } from "@/utils/security";
 import { ROLE_REDIRECTS, Role, normalizeApiRoleToAppRole } from "@/constants/roles";
 import { useLanguage } from "@/providers/LanguageProvider";
@@ -19,7 +19,7 @@ import Cookies from "js-cookie";
 
 export default function LoginPage() {
     const router = useRouter();
-    const { executeRecaptcha } = useGoogleReCaptcha();
+    const { executeRecaptcha } = useSafeRecaptcha();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
