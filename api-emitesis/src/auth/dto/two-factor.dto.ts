@@ -1,4 +1,4 @@
-import { IsString, Length, Matches } from 'class-validator';
+import { IsNotEmpty, IsString, Length, Matches } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class TwoFactorCodeDto {
@@ -10,4 +10,13 @@ export class TwoFactorCodeDto {
   @Length(6, 6, { message: 'El código debe tener exactamente 6 dígitos' })
   @Matches(/^\d{6}$/, { message: 'El código debe contener solo dígitos numéricos' })
   code: string;
+}
+
+export class AuthenticateTwoFactorDto extends TwoFactorCodeDto {
+  @ApiProperty({
+    description: 'Token temporal firmado de desafío 2FA emitido por POST /auth/login',
+  })
+  @IsString()
+  @IsNotEmpty({ message: 'El token de desafío 2FA es obligatorio' })
+  mfaToken: string;
 }

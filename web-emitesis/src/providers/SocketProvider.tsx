@@ -23,38 +23,42 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [connected, setConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
+  const activeTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
+    const teardown = () => {
+      if (socketRef.current) {
+        socketRef.current.off("connect");
+        socketRef.current.off("disconnect");
+        socketRef.current.off("newNotification");
+        socketRef.current.close();
+        socketRef.current = null;
+      }
+      activeTokenRef.current = null;
+      setSocket(null);
+      setConnected(false);
+    };
+
     const handleAuthChange = () => {
-      const savedUser = localStorage.getItem("user");
-      if (!savedUser) {
-        if (socketRef.current) {
-          socketRef.current.close();
-          socketRef.current = null;
-        }
-        setSocket(null);
-        setConnected(false);
+      const token = localStorage.getItem("token");
+      if (!token) {
+        teardown();
         return;
       }
 
-      let userId: string | undefined;
-      try {
-        userId = JSON.parse(savedUser).id;
-      } catch (e) {
-        console.error("Error parsing user for socket", e);
-      }
-
-      if (!userId) return;
-
-      const socketUrl = API_URL.replace("/api", "");
-      if (socketRef.current) {
+      if (socketRef.current && activeTokenRef.current === token) {
         setSocket(socketRef.current);
         setConnected(socketRef.current.connected);
         return;
       }
 
+      if (socketRef.current) {
+        teardown();
+      }
+
+      const socketUrl = API_URL.replace("/api", "");
       const newSocket = io(`${socketUrl}/notifications`, {
-        query: { userId },
+        auth: { token },
         transports: ["polling", "websocket"],
         reconnectionAttempts: 5,
         reconnectionDelay: 2000,
@@ -80,6 +84,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
         });
       });
 
+      activeTokenRef.current = token;
       socketRef.current = newSocket;
       setSocket(newSocket);
     };
@@ -91,13 +96,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     return () => {
       window.removeEventListener(AUTH_TOKEN_UPDATED_EVENT, handleAuthChange);
       window.removeEventListener("storage", handleAuthChange);
-      if (socketRef.current) {
-        socketRef.current.off("connect");
-        socketRef.current.off("disconnect");
-        socketRef.current.off("newNotification");
-        socketRef.current.close();
-        socketRef.current = null;
-      }
+      teardown();
     };
   }, []);
 

@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
@@ -29,6 +30,34 @@ async function bootstrap() {
 
   app.use(json({ limit: '10mb' }));
   app.use(urlencoded({ extended: true, limit: '10mb' }));
+
+  // Proteger /uploads/ con verificación JWT (Authorization Bearer o cookie 'token')
+  const jwtService = app.get(JwtService);
+  app.use('/uploads', (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const authHeader = req.headers.authorization;
+    let token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
+
+    if (!token && req.headers.cookie) {
+      const cookieEntry = req.headers.cookie
+        .split(';')
+        .map((c) => c.trim())
+        .find((c) => c.startsWith('token='));
+      if (cookieEntry) {
+        token = decodeURIComponent(cookieEntry.slice('token='.length));
+      }
+    }
+
+    if (!token) {
+      return res.status(401).json({ statusCode: 401, message: 'No autorizado' });
+    }
+
+    try {
+      jwtService.verify(token);
+      return next();
+    } catch {
+      return res.status(401).json({ statusCode: 401, message: 'Token inválido o expirado' });
+    }
+  });
 
   // Servir estáticos de subcarpetas específicas de uploads para evitar descarga pública de copias de seguridad
   const uploadsPath = join(process.cwd(), 'uploads');

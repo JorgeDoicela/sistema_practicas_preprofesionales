@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { authenticator } from 'otplib';
 import { toDataURL } from 'qrcode';
 import { PrismaService } from '../prisma/prisma.service';
@@ -11,6 +11,15 @@ export class TwoFactorAuthService {
   constructor(private prisma: PrismaService) {}
 
   public async generateTwoFactorAuthenticationSecret(user: { userId: string; email: string }) {
+    const existing = await this.prisma.user.findUnique({
+      where: { id: user.userId },
+      select: { isTwoFactorEnabled: true },
+    });
+
+    if (existing?.isTwoFactorEnabled) {
+      throw new ConflictException('El 2FA ya está activo. Desactívalo primero para generar un nuevo secreto.');
+    }
+
     const secret = this.totp.generateSecret();
     const otpauthUrl = this.totp.keyuri(user.email, 'ISTPET_EMITESIS', secret);
 

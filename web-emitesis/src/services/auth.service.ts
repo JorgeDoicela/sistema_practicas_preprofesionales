@@ -284,9 +284,9 @@ export const authService = {
     }
   },
   
-  async authenticate2FA(userId: string, code: string) {
+  async authenticate2FA(mfaToken: string, code: string) {
     try {
-      const data = await api.post('/auth/2fa/authenticate', { userId, code });
+      const data = await api.post('/auth/2fa/authenticate', { mfaToken, code });
       return data;
     } catch (error: any) {
       const message = error.response?.data?.message || "Código 2FA inválido";

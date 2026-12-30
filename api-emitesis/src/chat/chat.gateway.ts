@@ -14,6 +14,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ChatService } from './chat.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SystemLogsService } from '../system-logs/system-logs.service';
+import { getWsCorsOrigin } from '../common/security/ws-cors.util';
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
@@ -21,7 +22,7 @@ interface AuthenticatedSocket extends Socket {
 }
 
 @WebSocketGateway({
-  cors: { origin: '*', credentials: true },
+  cors: { origin: getWsCorsOrigin(), credentials: true },
   namespace: 'chat',
   transports: ['websocket', 'polling'],
 })

@@ -6,10 +6,12 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { getWsCorsOrigin } from '../common/security/ws-cors.util';
 
 @WebSocketGateway({
   cors: {
-    origin: '*',
+    origin: getWsCorsOrigin(),
     credentials: true,
   },
   namespace: 'notifications',
@@ -19,18 +21,38 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
   @WebSocketServer()
   server: Server;
 
-  private logger: Logger = new Logger('NotificationsGateway');
+  private readonly logger = new Logger('NotificationsGateway');
+
+  constructor(private readonly jwtService: JwtService) {}
 
   handleConnection(client: Socket) {
-    const userId = client.handshake.query.userId as string;
-    if (userId) {
+    const authHeader = client.handshake.headers?.authorization;
+    const bearerToken =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7)
+        : undefined;
+    const token = (client.handshake.auth?.token as string | undefined) || bearerToken;
+
+    if (!token) {
+      client.disconnect();
+      return;
+    }
+
+    try {
+      const payload = this.jwtService.verify<{ sub?: string; id?: string }>(token);
+      const userId = payload.sub ?? payload.id;
+      if (!userId) {
+        client.disconnect();
+        return;
+      }
       client.join(userId);
-      this.logger.log(`Client connected and joined room: ${userId}`);
+    } catch {
+      client.disconnect();
     }
   }
 
   handleDisconnect(client: Socket) {
-    this.logger.log(`Client disconnected: ${client.id}`);
+    this.logger.debug(`Client disconnected: ${client.id}`);
   }
 
   /**

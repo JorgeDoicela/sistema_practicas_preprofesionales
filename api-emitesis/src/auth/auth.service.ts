@@ -143,11 +143,18 @@ export class AuthService {
      
     const { password: _, ...result } = user;
     
-    // Si tiene 2FA activado, no devolvemos el token todavía
+    // Si tiene 2FA activado, emitimos un token temporal firmado de desafío (5 min)
     if (user.isTwoFactorEnabled) {
+      const mfaToken = await this.jwtService.signAsync(
+        { sub: user.id, purpose: '2fa-challenge' },
+        {
+          secret: this.configService.getOrThrow<string>('JWT_SECRET'),
+          expiresIn: '5m',
+        },
+      );
       return {
         mfaRequired: true,
-        userId: user.id,
+        mfaToken,
       };
     }
 
@@ -396,12 +403,25 @@ export class AuthService {
     return { message: 'Contraseña restablecida correctamente' };
   }
 
-  async authenticateWith2FA(userId: string, code: string) {
+  async authenticateWith2FA(mfaToken: string, code: string) {
+    let payload: { sub?: string; purpose?: string };
+    try {
+      payload = await this.jwtService.verifyAsync(mfaToken, {
+        secret: this.configService.getOrThrow<string>('JWT_SECRET'),
+      });
+    } catch {
+      throw new UnauthorizedException('Sesión de verificación 2FA expirada o inválida');
+    }
+
+    if (payload.purpose !== '2fa-challenge' || !payload.sub) {
+      throw new UnauthorizedException('Token de desafío 2FA inválido');
+    }
+
     const user = await this.prisma.user.findUnique({
-      where: { id: userId },
+      where: { id: payload.sub },
     });
 
-    if (!user || !user.twoFactorSecret) {
+    if (!user || !user.isTwoFactorEnabled || !user.twoFactorSecret) {
       throw new UnauthorizedException('Usuario no válido para 2FA');
     }
 

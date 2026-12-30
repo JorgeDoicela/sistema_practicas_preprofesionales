@@ -27,7 +27,7 @@ export default function LoginPage() {
     const [error, setError] = useState<string | null>(null);
     const [isMfaRequired, setIsMfaRequired] = useState(false);
     const [mfaCode, setMfaCode] = useState("");
-    const [mfaUserId, setMfaUserId] = useState<string | null>(null);
+    const [mfaToken, setMfaToken] = useState<string | null>(null);
     const { t } = useLanguage();
 
     const isDev = process.env.NODE_ENV === "development";
@@ -51,7 +51,7 @@ export default function LoginPage() {
 
             if (data.mfaRequired) {
                 setIsMfaRequired(true);
-                setMfaUserId(data.userId);
+                setMfaToken(data.mfaToken);
                 setIsLoading(false);
                 return;
             }
@@ -83,8 +83,8 @@ export default function LoginPage() {
         setIsLoading(true);
         setError(null);
         try {
-            if (!mfaUserId) return;
-            const data = await authService.authenticate2FA(mfaUserId, mfaCode);
+            if (!mfaToken) return;
+            const data = await authService.authenticate2FA(mfaToken, mfaCode);
             
             localStorage.setItem("token", data.access_token);
             localStorage.setItem("refresh_token", data.refresh_token);
