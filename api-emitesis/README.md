@@ -20,6 +20,7 @@ Requisitos: Node.js 22+ y servicio PostgreSQL local activo.
    DATABASE_URL="postgresql://postgres:TU_PASSWORD@localhost:5432/emitesis_db?schema=public"
    DIRECT_URL="postgresql://postgres:TU_PASSWORD@localhost:5432/emitesis_db?schema=public"
    JWT_SECRET="tu_jwt_secret_largo_aleatorio"
+   JWT_REFRESH_SECRET="tu_jwt_refresh_secret_largo_aleatorio"
    PUBLIC_APP_URL="http://localhost:3005"
    WEBAUTHN_RP_ID="localhost"
    WEBAUTHN_ORIGIN="http://localhost:3005"
@@ -45,3 +46,7 @@ Requisitos: Node.js 22+ y servicio PostgreSQL local activo.
 - `npm run test` / `npm run test:cov` — pruebas unitarias con Jest
 - `npm run test:e2e` — pruebas e2e
 - `npm run lint` — análisis con ESLint
+
+## Documentación técnica
+
+Consulta la arquitectura, endpoints REST y WebSockets en [docs/03-backend-api](../docs/03-backend-api/01-arquitectura-nestjs-y-transversales.md) y el [Índice General](../docs/00-indice-general.md).

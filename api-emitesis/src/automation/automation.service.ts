@@ -31,6 +31,7 @@ export class AutomationService {
     const overdueDocs = await this.prisma.document.findMany({
       where: {
         status: 'PENDIENTE',
+        filePath: null,
         dueDate: { lt: now },
       },
       include: {

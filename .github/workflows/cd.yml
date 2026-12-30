@@ -236,7 +236,7 @@ jobs:
             set +a
 
             MISSING=0
-            for var in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB DATABASE_URL DIRECT_URL JWT_SECRET; do
+            for var in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB DATABASE_URL DIRECT_URL JWT_SECRET JWT_REFRESH_SECRET; do
               if [ -z "${!var:-}" ]; then
                 echo "[ERROR] Falta la variable obligatoria '${var}' en ~/emitesis/.env"
                 MISSING=1

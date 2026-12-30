@@ -20,7 +20,7 @@ export class MaintenanceService {
     let deletedCount = 0;
     let totalSize = 0;
 
-    const directories = ['documents', 'agreements', 'templates', 'photos', 'absences'];
+    const directories = ['documents', 'agreements', 'templates', 'photos', 'attendance', 'absences'];
     
     // Obtener todos los archivos referenciados en la BD de TODAS las tablas que manejan archivos
     const [

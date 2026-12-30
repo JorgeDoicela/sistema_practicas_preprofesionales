@@ -38,6 +38,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL es obligatorio en .env}
       DIRECT_URL: ${DIRECT_URL:?DIRECT_URL es obligatorio en .env}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET es obligatorio en .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET es obligatorio en .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-https://praxis-hub.net}
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://praxis-hub.net}
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-praxis-hub.net}

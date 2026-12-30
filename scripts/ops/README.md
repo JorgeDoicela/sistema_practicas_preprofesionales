@@ -27,7 +27,7 @@ Scripts operativos para aprovisionar el servidor Debian, administrar la base de 
    nano ~/emitesis/.env
    chmod 600 ~/emitesis/.env
    ```
-   Usa `.env.example` de la raiz como plantilla. Variables obligatorias: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`.
+   Usa `.env.example` de la raiz como plantilla. Variables obligatorias: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`.
    *(El workflow CD nunca sobrescribe este archivo; solo valida que este completo).*
 
 3. **Configurar acceso SSH en GitHub Secrets** (solo 3 secretos):

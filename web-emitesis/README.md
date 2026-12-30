@@ -39,3 +39,7 @@ Requisitos: Node.js 22+ y API local corriendo en el puerto `5000`.
 - `src/providers/` — contextos globales (`ThemeProvider`, `LanguageProvider`, `SocketProvider`, `ChatProvider`, `ReCaptchaProviderWrapper`, `ThemeScript`)
 - `src/services/` — clientes HTTP tipados hacia la API NestJS
 - `src/hooks/`, `src/lib/`, `src/constants/`, `src/types/`, `src/utils/`, `src/i18n/`
+
+## Documentación técnica
+
+Consulta la especificación completa de rutas, servicios y componentes en [docs/05-frontend-web](../docs/05-frontend-web/01-arquitectura-nextjs-y-rutas.md) y el [Índice General](../docs/00-indice-general.md).

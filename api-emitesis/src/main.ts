@@ -61,7 +61,7 @@ async function bootstrap() {
 
   // Servir estáticos de subcarpetas específicas de uploads para evitar descarga pública de copias de seguridad
   const uploadsPath = join(process.cwd(), 'uploads');
-  const staticDirs = ['documents', 'agreements', 'templates', 'photos', 'absences', 'certificates'];
+  const staticDirs = ['documents', 'agreements', 'templates', 'photos', 'attendance', 'absences', 'certificates'];
   for (const dir of staticDirs) {
     const fullDir = join(uploadsPath, dir);
     if (!fs.existsSync(fullDir)) {
